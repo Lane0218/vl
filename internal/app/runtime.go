@@ -1,6 +1,7 @@
 package app
 
 import (
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,6 +16,7 @@ type Runtime struct {
 	switchWorkspace func(*Model, *gitservice.Repository) *Model
 	inputMethod     inputMethodSwitcher
 	resumeToken     string
+	imageFrame      atomic.Pointer[nativeImageFrame]
 }
 
 type workspaceResult struct {
@@ -27,7 +29,11 @@ func NewRuntime(m *Model, switchWorkspace func(*Model, *gitservice.Repository) *
 }
 
 func (r *Runtime) Current() *Model { return r.current }
-func (r *Runtime) View() tea.View  { return r.current.View() }
+func (r *Runtime) View() tea.View {
+	view := r.current.View()
+	r.imageFrame.Store(r.current.nativeImageFrame())
+	return view
+}
 func (r *Runtime) Init() tea.Cmd {
 	return workspaceCommand(r.generation, tea.Batch(r.current.Init(), r.current.prepareImageUploads(), r.reportResume(),
 		r.inputMethod.update(r.current, r.current.wantsEnglishInput())))
@@ -84,6 +90,7 @@ func (r *Runtime) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		updated.terminalBlurred = old.terminalBlurred
 		updated.cellWidth, updated.cellHeight = old.cellWidth, old.cellHeight
 		updated.kittySupported, updated.kittyProbeDone = old.kittySupported, old.kittyProbeDone
+		updated.imageProtocol = old.imageProtocol
 		updated.themeNotifications, updated.themeNotificationsOwned = old.themeNotifications, old.themeNotificationsOwned
 		updated.appearance = old.appearance
 		updated.startupTheme = old.startupTheme

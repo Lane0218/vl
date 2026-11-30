@@ -45,18 +45,27 @@ func (m *Model) imageLines() []string {
 	return m.imagePreviewLines(m.tabs[m.activeTab].image, m.mainWidth(), m.contentHeight())
 }
 
+func (m *Model) imagePreviewSupported() bool {
+	return m.kittySupported || m.imageProtocol.graphics
+}
+
 func (m *Model) imagePreviewLines(im *imageState, w, h int) []string {
 	if h <= 0 || w <= 0 {
 		return nil
 	}
-	if !m.kittySupported {
+	if !m.imagePreviewSupported() {
 		text := m.tr("Detecting terminal graphics protocol…")
 		if m.kittyProbeDone {
-			text = m.tr("No response to the Kitty graphics protocol; a terminal with Unicode placeholder support is required")
+			text = m.tr("Image preview requires Kitty graphics support")
 		}
 		lines := make([]string, h)
 		lines[h/2] = centerImageLabel(text, w)
 		return lines
+	}
+	// Classic Kitty placements are drawn after the text frame. Leave their
+	// cells blank so terminals without Unicode placeholders never see glyphs.
+	if !m.kittySupported && im.content != nil && im.renderErr == nil {
+		return make([]string, h)
 	}
 	if im.width == w && im.height == h && im.rows != nil {
 		return im.rows
@@ -80,7 +89,7 @@ func centerImageLabel(text string, width int) string {
 }
 
 func (m *Model) diffImagePreviewLines(im *imageState, w, h int) []string {
-	if m.kittySupported && w > 0 && h > 0 && (im.rows == nil || im.width != w || im.height != h) {
+	if m.imagePreviewSupported() && w > 0 && h > 0 && (im.rows == nil || im.width != w || im.height != h) {
 		im.regionRows(im.viewRegion(w, h, m.cellWidth, m.cellHeight))
 	}
 	return m.imagePreviewLines(im, w, h)
@@ -114,7 +123,7 @@ func (im *imageState) setRegion(region imagepreview.Region, payload string, cont
 	im.region, im.content, im.renderErr = region, content, err
 	im.rows, im.upload = nil, nil
 	if err == nil {
-		im.upload = &imageUpload{payload: payload}
+		im.upload = &imageUpload{payload: payload, id: im.id, columns: region.Columns, rows: region.Rows}
 	}
 }
 
@@ -176,23 +185,57 @@ func (m *Model) trimImageTabs() {
 	}
 }
 
-const kittyProbeID = 2147483647
+const (
+	kittyProbeID            = 2147483647
+	kittyPlaceholderProbeID = 2147483646
+)
+
+type imageProtocolState struct {
+	graphics, placeholders, legacyPlaceholders bool
+}
 
 type imageProbeTimeoutMsg struct{}
 
 func (m *Model) probeImages() tea.Cmd {
+	query := ansi.KittyGraphics([]byte("AAAA"), "a=q", fmt.Sprintf("i=%d", kittyProbeID), "f=24", "s=1", "v=1", "t=d")
+	// Feature queries report U=1 only when Unicode placeholders are supported.
+	// Keep a valid pixel payload for older terminals that ignore the e key.
+	query += ansi.KittyGraphics([]byte("AAAA"), "a=q", fmt.Sprintf("i=%d", kittyPlaceholderProbeID), "e=T", "U=1", "f=24", "s=1", "v=1", "t=d")
 	return tea.Batch(
-		tea.Raw(ansi.KittyGraphics([]byte("AAAA"), "a=q", fmt.Sprintf("i=%d", kittyProbeID), "f=24", "s=1", "v=1", "t=d")),
+		tea.Raw(query),
 		delayedMessage(m.ctx, 2*time.Second, func(time.Time) tea.Msg { return imageProbeTimeoutMsg{} }),
 	)
 }
 
 func (m *Model) imageCapability(msg uv.KittyGraphicsEvent) {
-	if msg.Options.ID != kittyProbeID {
+	switch msg.Options.ID {
+	case kittyProbeID:
+		m.imageProtocol.graphics = string(msg.Payload) == "OK"
+		if !m.imageProtocol.graphics || m.imageProtocol.legacyPlaceholders {
+			m.kittyProbeDone = true
+		}
+	case kittyPlaceholderProbeID:
+		m.imageProtocol.placeholders = string(msg.Payload) == "OK" && msg.Options.VirtualPlacement
+		m.kittyProbeDone = true
+	default:
 		return
 	}
-	m.kittyProbeDone = true
-	m.kittySupported = string(msg.Payload) == "OK"
+	m.updateImageCapability()
+}
+
+func (m *Model) imageEnvironment(env tea.EnvMsg) {
+	// Kitty and Ghostty shipped placeholders before feature queries existed.
+	// Other implementations (including WezTerm) can acknowledge basic image
+	// queries while ignoring U=1, so they need an affirmative feature reply.
+	program := strings.ToLower(env.Getenv("TERM_PROGRAM"))
+	m.imageProtocol.legacyPlaceholders = program == "kitty" || program == "ghostty" ||
+		program == "" && (env.Getenv("TERM") == "xterm-kitty" || env.Getenv("TERM") == "xterm-ghostty")
+	m.updateImageCapability()
+}
+
+func (m *Model) updateImageCapability() {
+	p := m.imageProtocol
+	m.kittySupported = p.graphics && (p.placeholders || p.legacyPlaceholders)
 }
 
 func (m *Model) allocateImageID() int {
@@ -292,7 +335,7 @@ func (m *Model) imagePointer(region imagepreview.Region, x, y int) (float64, flo
 
 func (m *Model) zoomImage(factor float64, x, y int) {
 	m.imagePan = nil
-	if !m.kittySupported {
+	if !m.imagePreviewSupported() {
 		return
 	}
 	t := &m.tabs[m.activeTab]
@@ -325,7 +368,7 @@ func (m *Model) resetImageZoom() {
 // Move the viewport by terminal cells, independent of image scale and size.
 func (m *Model) panImage(dx, dy int) {
 	m.imagePan = nil
-	if !m.kittySupported {
+	if !m.imagePreviewSupported() {
 		return
 	}
 	t := &m.tabs[m.activeTab]
@@ -354,7 +397,7 @@ type imagePan struct {
 
 func (m *Model) beginImagePan(x, y int) {
 	m.focusEditor()
-	if !m.kittySupported {
+	if !m.imagePreviewSupported() {
 		return
 	}
 	region := m.imageRegion()

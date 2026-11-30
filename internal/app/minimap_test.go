@@ -183,6 +183,10 @@ func TestMinimapReservesSpaceOnlyWithKittyGraphics(t *testing.T) {
 		t.Fatal("minimap reserved space before Kitty support was detected")
 	}
 	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyProbeID}, Payload: []byte("OK")})
+	if m.editorWidth() != m.mainWidth()-minimapWidth || m.prepareMinimapRaster() == nil {
+		t.Fatal("minimap did not enable classic Kitty rendering")
+	}
+	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyPlaceholderProbeID, VirtualPlacement: true}, Payload: []byte("OK")})
 	if m.editorWidth() != m.mainWidth()-minimapWidth {
 		t.Fatal("minimap did not reserve space after Kitty support was detected")
 	}

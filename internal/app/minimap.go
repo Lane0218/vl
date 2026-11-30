@@ -25,7 +25,7 @@ type minimapDrag struct {
 
 func (m *Model) editorWidth() int {
 	width := m.mainWidth()
-	if m.minimapEnabled && m.kittySupported && !m.monochrome &&
+	if m.minimapEnabled && m.imagePreviewSupported() && !m.monochrome &&
 		width >= minimapMinMainWidth && m.height >= 8 && m.editing() {
 		const maxPixels = 1 << 20
 		height := m.contentHeight()
@@ -149,6 +149,9 @@ func (m *Model) minimapRows() (lines []minimapRow, gutter []string, start, end i
 	raster, start, end := m.minimapViewport(t, projection)
 	gutter = m.minimapGutter(t, projection.minimapGeometry)
 	if raster != nil {
+		if !m.kittySupported {
+			return raster.classicRows(), gutter, start, end
+		}
 		return raster.rows, gutter, start, end
 	}
 	return nil, gutter, start, end

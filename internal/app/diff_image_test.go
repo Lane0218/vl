@@ -136,7 +136,7 @@ func TestDiffImagesReadActualReviewVersions(t *testing.T) {
 	}
 	m.kittySupported, m.kittyProbeDone = false, true
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 35})
-	if view := m.View().Content; strings.Contains(view, "\x1b_G") || !strings.Contains(view, "No response") {
+	if view := m.View().Content; strings.Contains(view, "\x1b_G") || !strings.Contains(view, "Image preview requires") {
 		t.Fatal("unsupported terminal did not degrade gracefully")
 	}
 	m.closeAllTabs()

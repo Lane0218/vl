@@ -142,6 +142,7 @@ type Model struct {
 	flashRevision                  uint64
 	displayLanguage                i18n.Language
 	kittySupported, kittyProbeDone bool
+	imageProtocol                  imageProtocolState
 	cellWidth, cellHeight          int
 	imageIDs                       map[int]bool
 	imageRetired                   []int
@@ -715,6 +716,10 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		m.finishMarkdownRemoteImage(msg)
 	case markdownRemoteCacheMsg:
 		m.finishMarkdownRemoteCache(msg)
+	case tea.EnvMsg:
+		width := m.editorWidth()
+		m.imageEnvironment(msg)
+		m.resizeIfEditorWidthChanged(width)
 	case uv.KittyGraphicsEvent:
 		width := m.editorWidth()
 		m.imageCapability(msg)

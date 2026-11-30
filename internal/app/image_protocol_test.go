@@ -31,10 +31,16 @@ func TestImageProtocolDetectionAndCellSize(t *testing.T) {
 	}
 	assertCentered(m.tr("Detecting terminal graphics protocol…"))
 	m.Update(imageProbeTimeoutMsg{})
-	assertCentered(m.tr("No response to the Kitty graphics protocol; a terminal with Unicode placeholder support is required"))
+	assertCentered(m.tr("Image preview requires Kitty graphics support"))
 	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyProbeID}, Payload: []byte("OK")})
-	if !m.kittySupported || !strings.Contains(imageUploadOutput(t, m), "\x1b_G") {
-		t.Fatal("did not enable image protocol")
+	upload := imageUploadOutput(t, m)
+	if m.kittySupported || !strings.Contains(upload, "a=t") || strings.Contains(upload, "U=1") {
+		t.Fatal("basic graphics acknowledgement did not use classic Kitty uploads")
+	}
+	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyPlaceholderProbeID, VirtualPlacement: true}, Payload: []byte("OK")})
+	upload = imageUploadOutput(t, m)
+	if !m.kittySupported || !strings.Contains(upload, "U=1") || strings.Contains(upload, "f=100") {
+		t.Fatal("did not enable Unicode placements using the already uploaded pixels")
 	}
 	m.Update(uv.CellSizeEvent{Width: 10, Height: 22})
 	if m.cellWidth != 10 || m.cellHeight != 22 || m.tabs[0].image.rows != nil {
@@ -43,6 +49,100 @@ func TestImageProtocolDetectionAndCellSize(t *testing.T) {
 	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: 3}, Payload: []byte("ERROR")})
 	if !m.kittySupported {
 		t.Fatal("unrelated reply disabled image rendering")
+	}
+}
+
+func TestImageProtocolSelectsUnicodeAndClassicRendering(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		env          tea.EnvMsg
+		graphics     string
+		placeholders bool
+		featureReply string
+		want         bool
+	}{
+		{"wezterm basic graphics", tea.EnvMsg{"TERM_PROGRAM=WezTerm", "TERM=xterm-256color"}, "OK", false, "OK", false},
+		{"wezterm with kitty TERM", tea.EnvMsg{"TERM_PROGRAM=WezTerm", "TERM=xterm-kitty"}, "OK", false, "OK", false},
+		{"wezterm with placeholder extension", tea.EnvMsg{"TERM_PROGRAM=WezTerm"}, "OK", true, "OK", true},
+		{"unknown basic graphics", nil, "OK", false, "OK", false},
+		{"unknown with placeholder extension", nil, "OK", true, "OK", true},
+		{"placeholder feature rejected", nil, "OK", true, "ERROR", false},
+		{"pixel transfer rejected", nil, "ERROR", true, "OK", false},
+		{"legacy kitty", tea.EnvMsg{"TERM=xterm-kitty"}, "OK", false, "OK", true},
+		{"legacy ghostty", tea.EnvMsg{"TERM_PROGRAM=ghostty"}, "OK", false, "OK", true},
+		{"legacy ghostty TERM", tea.EnvMsg{"TERM=xterm-ghostty"}, "OK", false, "OK", true},
+		{"legacy without graphics", tea.EnvMsg{"TERM_PROGRAM=ghostty"}, "ERROR", false, "OK", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Startup environment and terminal replies can arrive in either order.
+			for _, envFirst := range []bool{true, false} {
+				for _, featureFirst := range []bool{true, false} {
+					m := tabWorkspace(t, 1)
+					defer m.Close()
+					m.openFile("file0.go")
+					m.SetTerminalSize(140, 24)
+					if envFirst {
+						m.Update(tc.env)
+					}
+					replies := []uv.KittyGraphicsEvent{
+						{Options: kitty.Options{ID: kittyProbeID}, Payload: []byte(tc.graphics)},
+						{Options: kitty.Options{ID: kittyPlaceholderProbeID, VirtualPlacement: tc.placeholders}, Payload: []byte(tc.featureReply)},
+					}
+					if featureFirst {
+						replies[0], replies[1] = replies[1], replies[0]
+					}
+					for _, reply := range replies {
+						m.Update(reply)
+					}
+					if !envFirst {
+						m.Update(tc.env)
+					}
+					m.Update(imageProbeTimeoutMsg{})
+					if m.kittySupported != tc.want || (m.editorWidth() < m.mainWidth()) != (tc.graphics == "OK") {
+						t.Fatalf("envFirst=%v featureFirst=%v: graphics=%v, minimap width=%d, want support=%v",
+							envFirst, featureFirst, m.kittySupported, m.editorWidth(), tc.want)
+					}
+					upload := imageUploadOutput(t, m)
+					if !tc.want && (strings.Contains(upload, "U=1") || strings.ContainsRune(m.View().Content, kitty.Placeholder)) {
+						t.Fatal("terminal without Unicode support received placeholders")
+					}
+					if tc.graphics != "OK" && upload != "" {
+						t.Fatal("unsupported terminal received image data")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestImageProtocolProbeRequestsPlaceholderSupport(t *testing.T) {
+	m := tabWorkspace(t, 0)
+	defer m.Close()
+	batch := m.probeImages()().(tea.BatchMsg)
+	raw := batch[0]().(tea.RawMsg).Msg.(string)
+	want := fmt.Sprintf("\x1b_Ga=q,i=%d,f=24,s=1,v=1,t=d;AAAA\x1b\\\x1b_Ga=q,i=%d,e=T,U=1,f=24,s=1,v=1,t=d;AAAA\x1b\\", kittyProbeID, kittyPlaceholderProbeID)
+	if raw != want {
+		t.Fatalf("image capability query = %q, want %q", raw, want)
+	}
+}
+
+func TestWorkspaceSwitchPreservesImageCapabilities(t *testing.T) {
+	m := tabWorkspace(t, 0)
+	m.Update(tea.EnvMsg{"TERM_PROGRAM=WezTerm"})
+	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyProbeID}, Payload: []byte("OK")})
+	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyPlaceholderProbeID, VirtualPlacement: true}, Payload: []byte("OK")})
+	r := NewRuntime(m, func(old *Model, repo *gitservice.Repository) *Model {
+		return New(t.Context(), repo, false)
+	})
+	defer func() { r.Current().Close() }()
+	r.Update(repositoryOpenedMsg{repo: &gitservice.Repository{Root: t.TempDir()}})
+	if r.Current() == m || r.Current().imageProtocol != m.imageProtocol {
+		t.Fatal("workspace switch lost terminal image capabilities")
+	}
+	// A repeated basic reply must retain the feature proof from this terminal.
+	r.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyProbeID}, Payload: []byte("OK")})
+	if !r.Current().kittySupported {
+		t.Fatal("reprobing after a workspace switch disabled Unicode placeholders")
 	}
 }
 

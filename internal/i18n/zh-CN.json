@@ -198,7 +198,7 @@
   "This permanently deletes the file from disk. Uncommitted content cannot be recovered by Git.": "这会从磁盘永久删除文件。Git 无法恢复未提交的内容。",
   "This permanently deletes the folder and all its contents from disk. Uncommitted content cannot be recovered by Git.": "这会从磁盘永久删除文件夹及其所有内容。Git 无法恢复未提交的内容。",
   "Delete": "删除",
-  "No response to the Kitty graphics protocol; a terminal with Unicode placeholder support is required": "终端未响应 Kitty 图片协议；需要支持 Unicode 占位符的终端",
+  "Image preview requires Kitty graphics support": "图片预览需要终端支持 Kitty 图片协议",
   "Detecting terminal graphics protocol…": "正在检测终端图片协议…",
   " Publish": " 发布",
   "%s · %d × %d · %.0f%% · Read-only": "%s · %d × %d · %.0f%% · 只读",

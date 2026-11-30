@@ -279,7 +279,7 @@ func runProgram(ctx context.Context, m *app.Model, switchWorkspace func(*app.Mod
 		current := runtime.Current()
 		fmt.Fprint(os.Stdout, current.ImageCleanupSequence()+current.ThemeNotificationRestoreSequence())
 	}()
-	options := []tea.ProgramOption{tea.WithContext(ctx), tea.WithFilter(runtime.Filter)}
+	options := []tea.ProgramOption{tea.WithContext(ctx), tea.WithFilter(runtime.Filter), tea.WithOutput(runtime.TerminalOutput(os.Stdout))}
 	if os.Getenv("NO_COLOR") != "" {
 		options = append(options, tea.WithColorProfile(colorprofile.ASCII))
 	}

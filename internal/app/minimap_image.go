@@ -14,12 +14,47 @@ import (
 )
 
 type minimapRaster struct {
-	key      minimapRasterKey
-	document *editor.Document
-	id       int
-	upload   *imageUpload
-	rows     []minimapRow
-	bounds   image.Rectangle
+	key        minimapRasterKey
+	document   *editor.Document
+	id         int
+	upload     *imageUpload
+	rows       []minimapRow
+	nativeRows []minimapRow
+	bounds     image.Rectangle
+}
+
+// Classic Kitty draws pixels after the text frame. Paint only the background
+// and viewport shading here; the transparent image retains both underneath it.
+func (r *minimapRaster) classicRows() []minimapRow {
+	if r.nativeRows == nil {
+		r.nativeRows = minimapImageRows(r.key.minimapRasterStyle, r.bounds, len(r.rows), nil)
+	}
+	return r.nativeRows
+}
+
+func minimapImageRows(style minimapRasterStyle, bounds image.Rectangle, height int, placeholders []string) []minimapRow {
+	base := uv.Style{Bg: lipgloss.Color(style.background)}
+	shaded := uv.Style{Bg: lipgloss.Color(style.slider)}
+	background, slider := base.Diff(&uv.Style{}), shaded.Diff(&uv.Style{})
+	const reset = "\x1b[0m"
+	blank := background + strings.Repeat(" ", minimapWidth-1) + reset
+	prefix := background + strings.Repeat(" ", bounds.Min.X)
+	suffix := ""
+	if n := minimapWidth - 1 - bounds.Max.X; n > 0 {
+		suffix = background + strings.Repeat(" ", n) + reset
+	}
+	rows := make([]minimapRow, height)
+	for y := range rows {
+		rows[y] = minimapRow{normal: blank, active: blank}
+	}
+	content := strings.Repeat(" ", bounds.Dx()) + reset
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		if placeholders != nil {
+			content = placeholders[y-bounds.Min.Y]
+		}
+		rows[y] = minimapRow{normal: prefix + content + suffix, active: prefix + slider + content + suffix}
+	}
+	return rows
 }
 
 type minimapRasterResult struct {
@@ -56,7 +91,6 @@ func (m *Model) prepareMinimapRaster() tea.Cmd {
 		samples := minimapSources(source, mapping, key)
 		pixels, bounds := rasterMinimap(samples, key.foreground, key.cellWidth, key.cellHeight)
 		defer releaseMinimapPixels(pixels)
-		rows := make([]minimapRow, key.projection.layout.height)
 		var payload string
 		var placeholders []string
 		if !bounds.Empty() {
@@ -68,27 +102,7 @@ func (m *Model) prepareMinimapRaster() tea.Cmd {
 				return minimapRasterResult{raster: raster}
 			}
 		}
-		base := uv.Style{Bg: lipgloss.Color(key.background)}
-		shaded := uv.Style{Bg: lipgloss.Color(key.slider)}
-		background, slider := base.Diff(&uv.Style{}), shaded.Diff(&uv.Style{})
-		const reset = "\x1b[0m"
-		blank := background + strings.Repeat(" ", minimapWidth-1) + reset
-		prefix := background + strings.Repeat(" ", bounds.Min.X)
-		suffix := ""
-		if n := minimapWidth - 1 - bounds.Max.X; n > 0 {
-			suffix = background + strings.Repeat(" ", n) + reset
-		}
-		for y := range rows {
-			rows[y] = minimapRow{normal: blank, active: blank}
-		}
-		for y, placeholder := range placeholders {
-			// The Kitty image only covers its content bounds. Its transparent
-			// pixels show the row background, including the viewport shading.
-			rows[bounds.Min.Y+y] = minimapRow{
-				normal: prefix + placeholder + suffix,
-				active: prefix + slider + placeholder + suffix,
-			}
-		}
+		rows := minimapImageRows(key.minimapRasterStyle, bounds, key.projection.layout.height, placeholders)
 		return minimapRasterResult{raster, payload, rows, bounds}
 	}
 }
@@ -122,7 +136,7 @@ func (m *Model) finishMinimapRaster(result minimapRasterResult) {
 	m.retireMinimapRaster()
 	raster.rows, raster.bounds = result.rows, result.bounds
 	if result.payload != "" {
-		raster.upload = &imageUpload{payload: result.payload}
+		raster.upload = &imageUpload{payload: result.payload, id: raster.id, columns: result.bounds.Dx(), rows: result.bounds.Dy()}
 	}
 	m.minimapRaster = raster
 }

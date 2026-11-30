@@ -1,7 +1,12 @@
 package app
 
 import (
+	"fmt"
+	"image"
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/foursmith/vl/internal/imagepreview"
 )
@@ -9,9 +14,17 @@ import (
 // Uploads belong to terminal I/O rather than cells. Keeping PNGs in cell content
 // makes every redraw parse them and every uncovered cell retransmit them.
 type imageUpload struct {
-	payload      string
-	queued, sent bool
+	payload       string
+	queued, sent  bool
+	native        bool
+	id            int
+	columns, rows int
 }
+
+func (u *imageUpload) pending(placeholders bool) bool {
+	return !u.sent || u.native && placeholders
+}
+
 type imageUploadMsg struct{ upload *imageUpload }
 
 type imageRasterRequest struct {
@@ -84,13 +97,13 @@ func (m *Model) finishImageRaster(result imageRasterResult) {
 	im.setRegion(result.region, result.payload, result.rows, result.err)
 }
 
-func (m *Model) visibleImageSurfaces(visit func(*imageState, int, int)) {
-	if !m.kittySupported || m.width < 30 || m.height < 8 || m.mainShowsSidebar() {
+func (m *Model) visibleImageSurfaces(visit func(*imageState, image.Rectangle)) {
+	if !m.imagePreviewSupported() || m.width < 30 || m.height < 8 || m.mainShowsSidebar() {
 		return
 	}
 	w, h := m.mainWidth(), m.contentHeight()
 	if m.currentImage() != nil {
-		visit(m.tabs[m.activeTab].image, w, h)
+		visit(m.tabs[m.activeTab].image, image.Rect(m.mainX(), m.contentRow(), m.mainX()+w, m.contentRow()+h))
 	} else if m.images != nil && !m.editing() && m.patch.Raw != "" && w >= 3 && h >= 2 {
 		for side, im := range m.images.sides {
 			if im != nil {
@@ -98,7 +111,11 @@ func (m *Model) visibleImageSurfaces(visit func(*imageState, int, int)) {
 				if side == 1 {
 					width = w - 1 - width
 				}
-				visit(im, width, h-1)
+				x := m.mainX()
+				if side == 1 {
+					x += (w-1)/2 + 1
+				}
+				visit(im, image.Rect(x, m.contentRow()+1, x+width, m.contentRow()+h))
 			}
 		}
 	}
@@ -109,7 +126,7 @@ func (m *Model) visibleImageSurfaces(visit func(*imageState, int, int)) {
 func (m *Model) prepareImageUploads() tea.Cmd {
 	var commands []tea.Cmd
 	queue := func(upload *imageUpload) {
-		if upload == nil || upload.sent || upload.queued {
+		if upload == nil || upload.queued || !upload.pending(m.kittySupported) {
 			return
 		}
 		upload.queued = true
@@ -124,13 +141,13 @@ func (m *Model) prepareImageUploads() tea.Cmd {
 	if cmd := m.flushRetiredImages(); cmd != nil {
 		commands = append(commands, cmd)
 	}
-	m.visibleImageSurfaces(func(im *imageState, w, h int) {
+	m.visibleImageSurfaces(func(im *imageState, bounds image.Rectangle) {
 		if m.currentImage() != nil {
 			if cmd := m.prepareImageRaster(im); cmd != nil {
 				commands = append(commands, cmd)
 			}
 		} else {
-			m.diffImagePreviewLines(im, w, h)
+			m.diffImagePreviewLines(im, bounds.Dx(), bounds.Dy())
 		}
 		queue(im.upload)
 	})
@@ -144,7 +161,7 @@ func (m *Model) prepareImageUploads() tea.Cmd {
 func (m *Model) imageUploadMessage(msg imageUploadMsg) tea.Msg {
 	upload := msg.upload
 	upload.queued = false
-	if upload.sent {
+	if !upload.pending(m.kittySupported) {
 		return nil
 	}
 	visible := false
@@ -153,12 +170,29 @@ func (m *Model) imageUploadMessage(msg imageUploadMsg) tea.Msg {
 		current, _, _ := m.minimapViewport(t, m.minimapProjection(t))
 		visible = current == raster
 	}
-	m.visibleImageSurfaces(func(im *imageState, _, _ int) { visible = visible || im.upload == upload })
+	m.visibleImageSurfaces(func(im *imageState, _ image.Rectangle) { visible = visible || im.upload == upload })
 	m.visibleMarkdownImages(func(block *markdownImageBlock) { visible = visible || block.image.upload == upload })
 	if !visible {
 		return nil
 	}
 	payload := upload.payload
+	if upload.sent {
+		// Pixels uploaded through the classic path can acquire a virtual
+		// placement when a later feature reply confirms placeholder support.
+		payload = ansi.KittyGraphics(nil, fmt.Sprintf("a=p,U=1,i=%d,p=1,c=%d,r=%d,q=2", upload.id, upload.columns, upload.rows))
+		upload.native = false
+	} else if !m.kittySupported {
+		// Upload pixels without placing them at the terminal's current cursor.
+		// The output writer positions them after rendering the text frame.
+		end := strings.IndexByte(payload, ';')
+		if end < 0 {
+			return nil
+		}
+		header := strings.Replace(payload[:end], "a=T", "a=t", 1)
+		header = strings.Replace(header, ",U=1", "", 1)
+		payload = header + payload[end:]
+		upload.native = true
+	}
 	upload.sent, upload.payload = true, ""
 	return tea.RawMsg{Msg: payload}
 }
