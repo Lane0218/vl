@@ -55,9 +55,9 @@ func (t *Theme) makePalette() Palette {
 	p := Palette{}
 	p.Background = get("editor.background", "#000000")
 	p.Foreground = t.Color("editor.foreground")
-	p.MinimapBackground = get("minimap.background", p.Background)
-	p.MinimapSlider = opaque(cmp.Or(t.Color("minimapSlider.background"),
-		WithOpacity(t.Color("scrollbarSlider.background"), .5), "#79797933"), p.MinimapBackground)
+	p.MinimapBackground = opaque(t.colors["minimap.background"], p.Background)
+	p.MinimapSlider = opaque(cmp.Or(t.colors["minimapSlider.background"],
+		WithOpacity(t.colors["scrollbarSlider.background"], .5), "#79797933"), p.MinimapBackground)
 	p.Panel = get("sideBar.background", p.Background)
 	p.SideForeground = t.colorOr("sideBar.foreground", t.Color("foreground"))
 	p.Muted = t.Color("descriptionForeground")
@@ -103,9 +103,9 @@ func (t *Theme) makePalette() Palette {
 	p.GitModified = t.Color("gitDecoration.modifiedResourceForeground")
 	p.GitUntracked = t.Color("gitDecoration.untrackedResourceForeground")
 	p.GitDeleted = t.Color("gitDecoration.deletedResourceForeground")
-	p.GutterAdded = t.colorOr("editorGutter.addedBackground", p.GitAdded)
-	p.GutterModified = t.colorOr("editorGutter.modifiedBackground", p.Accent)
-	p.GutterDeleted = t.colorOr("editorGutter.deletedBackground", p.GitDeleted)
+	p.GutterAdded = t.Color("editorGutter.addedBackground")
+	p.GutterModified = t.Color("editorGutter.modifiedBackground")
+	p.GutterDeleted = t.Color("editorGutter.deletedBackground")
 	p.GitRenamed = t.Color("gitDecoration.renamedResourceForeground")
 	p.GitConflicting = t.Color("gitDecoration.conflictingResourceForeground")
 	p.GitStageModified = t.Color("gitDecoration.stageModifiedResourceForeground")

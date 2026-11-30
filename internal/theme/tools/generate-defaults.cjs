@@ -6,6 +6,7 @@ const root = process.argv[2], gitPackage = process.argv[3] || path.join(root, 'e
 const paths = [
     ...fs.readdirSync(path.join(root, 'src/vs/platform/theme/common/colors')).filter(x => x.endsWith('.ts')).map(x => 'src/vs/platform/theme/common/colors/' + x),
     'src/vs/workbench/common/theme.ts',
+    'src/vs/workbench/contrib/scm/common/quickDiff.ts',
     'src/vs/editor/common/core/editorColorRegistry.ts',
     'src/vs/editor/contrib/folding/browser/foldingDecorations.ts',
 ];

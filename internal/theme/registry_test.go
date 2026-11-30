@@ -6,8 +6,12 @@ import (
 
 func TestRegisteredDefaultsResolveAgainstThemeOverrides(t *testing.T) {
 	dir := t.TempDir()
-	filename := writeTheme(t, dir, "references.json", `{"colors":{"foreground":"#102030","tab.activeForeground":"#203040"}}`)
+	filename := writeTheme(t, dir, "references.json", `{"colors":{"foreground":"#102030","tab.activeForeground":"#203040","editorError.foreground":"#AA4422"}}`)
 	th := mustLoad(t, filename)
+	p := th.Palette()
+	if p.GutterAdded != "#487E02" || p.GutterModified != "#1B81A8" || p.GutterDeleted != "#AA4422" {
+		t.Errorf("unexpected Git gutter colors: added %s, modified %s, deleted %s", p.GutterAdded, p.GutterModified, p.GutterDeleted)
+	}
 	for id, want := range map[string]string{
 		"foreground": "#102030", "editorWidget.foreground": "#102030", "quickInput.foreground": "#102030", "descriptionForeground": "#102030B3", "input.placeholderForeground": "#10203080", "tab.inactiveForeground": "#20304080", "list.inactiveSelectionForeground": "", "list.hoverForeground": "", "widget.border": "",
 	} {

@@ -37,6 +37,10 @@
     "editorBracketHighlight.foreground4": "src/vs/editor/common/core/editorColorRegistry.ts",
     "editorBracketHighlight.foreground5": "src/vs/editor/common/core/editorColorRegistry.ts",
     "editorBracketHighlight.foreground6": "src/vs/editor/common/core/editorColorRegistry.ts",
+    "editorError.foreground": "src/vs/platform/theme/common/colors/editorColors.ts",
+    "editorGutter.addedBackground": "src/vs/workbench/contrib/scm/common/quickDiff.ts",
+    "editorGutter.deletedBackground": "src/vs/workbench/contrib/scm/common/quickDiff.ts",
+    "editorGutter.modifiedBackground": "src/vs/workbench/contrib/scm/common/quickDiff.ts",
     "editorIndentGuide.background": "src/vs/editor/common/core/editorColorRegistry.ts",
     "editorIndentGuide.background1": "src/vs/editor/common/core/editorColorRegistry.ts",
     "editorLineNumber.activeForeground": "src/vs/editor/common/core/editorColorRegistry.ts",
@@ -543,6 +547,57 @@
     },
     "editorBracketHighlight.foreground6": {
       "hex": "#00000000"
+    },
+    "editorError.foreground": {
+      "variants": {
+        "dark": {
+          "hex": "#F14C4C"
+        },
+        "light": {
+          "hex": "#E51400"
+        },
+        "hcDark": {
+          "hex": "#F48771"
+        },
+        "hcLight": {
+          "hex": "#B5200D"
+        }
+      }
+    },
+    "editorGutter.addedBackground": {
+      "variants": {
+        "dark": {
+          "hex": "#487E02"
+        },
+        "light": {
+          "hex": "#48985D"
+        },
+        "hcDark": {
+          "hex": "#487E02"
+        },
+        "hcLight": {
+          "hex": "#48985D"
+        }
+      }
+    },
+    "editorGutter.deletedBackground": {
+      "ref": "editorError.foreground"
+    },
+    "editorGutter.modifiedBackground": {
+      "variants": {
+        "dark": {
+          "hex": "#1B81A8"
+        },
+        "light": {
+          "hex": "#2090D3"
+        },
+        "hcDark": {
+          "hex": "#1B81A8"
+        },
+        "hcLight": {
+          "hex": "#2090D3"
+        }
+      }
     },
     "editorIndentGuide.background": {
       "ref": "editorWhitespace.foreground"
