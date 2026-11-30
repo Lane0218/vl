@@ -92,7 +92,7 @@ cd vl
 make build
 ```
 
-在仓库目录下运行 `./bin/vl`。
+在仓库目录下，macOS/Linux 运行 `./bin/vl`，Windows PowerShell 运行 `.\bin\vl.exe`。
 
 各功能所需的工具见[可选依赖](https://vl.foursmith.com/zh-CN/docs/install#可选依赖)。
 
@@ -120,7 +120,7 @@ make build
 使用 Nix 时，在仓库目录下运行 `nix develop`，即可使用锁定版本的 Go 工具链、Make 和 vl 运行时所用的工具。
 
 ```sh
-make build  # 更新 bin/vl
+make build  # 更新 bin/ 下的平台可执行文件
 make test
 make check  # 运行 go vet 和启用竞态检测的测试
 ```

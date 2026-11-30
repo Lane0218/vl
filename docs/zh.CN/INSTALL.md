@@ -78,7 +78,7 @@ cd vl
 make build
 ```
 
-在仓库目录下运行 `./bin/vl`。
+在仓库目录下，macOS/Linux 运行 `./bin/vl`，Windows PowerShell 运行 `.\bin\vl.exe`。
 
 ## 可选依赖
 

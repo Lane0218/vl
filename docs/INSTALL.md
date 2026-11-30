@@ -78,7 +78,7 @@ cd vl
 make build
 ```
 
-Run `./bin/vl` from the checkout.
+Run `./bin/vl` from the checkout on macOS/Linux, or `.\bin\vl.exe` in Windows PowerShell.
 
 ## Optional dependencies
 
