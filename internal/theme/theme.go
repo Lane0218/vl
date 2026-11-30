@@ -19,6 +19,8 @@ type Palette struct {
 	FindMatchHighlightForeground string
 	FindMatchHighlightBorder     string
 
+	MinimapBackground, MinimapSlider string
+
 	FoldBackground              string
 	EditorSelection             string
 	EditorSelectionForeground   string

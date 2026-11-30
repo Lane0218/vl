@@ -197,7 +197,7 @@ func TestInsertRefreshesHighlightBeforeReturningToNormal(t *testing.T) {
 	// This comparison covers token styling, independent of the moving line border.
 	m.colors.CurrentLineBorder = ""
 	editorText := func(line int) string {
-		return ansi.Cut(m.editorLines()[line], 7, m.mainWidth())
+		return ansi.Cut(m.editorLines()[line], editorGutterWidth, m.editorWidth())
 	}
 	heading, code := editorText(0), editorText(3)
 	if len(m.tabs[0].spans[0]) == 0 || len(m.tabs[0].spans[3]) == 0 {

@@ -11,9 +11,12 @@ func (m *Model) syncMarkdownImageRows(t *tab) {
 	if cache == nil {
 		return
 	}
-	w := min(48, m.mainWidth()-editorGutterWidth)
+	w := min(48, m.editorWidth()-editorGutterWidth)
 	h := min(12, m.contentHeight()/2)
 	if !m.kittySupported || w <= 0 || h <= 0 {
+		if len(cache.blocks) > 0 {
+			cache.layoutRevision++
+		}
 		cache.key, cache.blocks = markdownImageLayoutKey{}, nil
 		t.topImageOffset = 0
 		return
@@ -23,6 +26,7 @@ func (m *Model) syncMarkdownImageRows(t *tab) {
 		return
 	}
 	t.syncMarkdown()
+	cache.layoutRevision++
 	clear(cache.blocks)
 	cache.key, cache.blocks = key, cache.blocks[:0]
 	// Fit a 16:9 frame in physical pixels, rounding to whole terminal cells.

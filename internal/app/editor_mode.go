@@ -42,6 +42,7 @@ func (m *Model) editorActions() []action {
 		m.commandAction(commandOpenConfig, "Preferences: Open Configuration File", "", ""),
 		m.commandAction(commandOpenKeybindings, "Preferences: Open Keyboard Shortcuts File", "", ""),
 		{"theme.select", m.tr("Appearance: Color Theme"), "", "", m.openThemePicker},
+		{"editor.toggleMinimap", m.tr("Appearance: Toggle Minimap"), "", "", m.toggleMinimap},
 		{"statusBar.style", m.tr("Appearance: Status Bar Style"), "", "", m.openStatusBarStylePicker},
 		{"editor.toggleVim", m.tr("Preferences: Toggle Vim Mode"), "", "", func() tea.Cmd {
 			m.setVimDisabled(!m.vimDisabled)

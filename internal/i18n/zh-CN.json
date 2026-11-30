@@ -268,6 +268,7 @@
   "Hide %d unchanged lines": "收起 %d 行未改动内容",
   "%d hidden line": "隐藏 %d 行",
   "%d hidden lines": "隐藏 %d 行",
+  "Appearance: Toggle Minimap": "外观：切换代码缩略图",
   "Appearance: Toggle Sidebar Visibility": "外观：切换侧边栏显示",
   "Appearance: Toggle Sidebar Position": "外观：切换侧边栏位置",
   "Appearance: Reset Sidebar Width": "外观：重置侧边栏宽度",

@@ -22,6 +22,7 @@ func (m *Model) Preferences() config.Preferences {
 	if m.statusBarStyle != statusBarStandard {
 		appearance.StatusBarStyle = m.statusBarStyle
 	}
+	appearance.Minimap = new(m.minimapEnabled)
 	appearance.Sidebar.Width = m.sidebarWidth
 	appearance.Sidebar.Hidden = m.sidebarHidden
 	if m.sidebarRight {
@@ -58,6 +59,7 @@ func (m *Model) SetPreferences(preferences config.Preferences) {
 	m.SetDisplayLanguage(preferences.Language)
 	m.statusBarStyle = statusBarStandard
 	appearance := preferences.Appearance
+	m.minimapEnabled = appearance.Minimap == nil || *appearance.Minimap
 	if appearance.StatusBarStyle == statusBarPure {
 		m.statusBarStyle = statusBarPure
 	}

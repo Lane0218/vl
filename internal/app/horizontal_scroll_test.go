@@ -22,7 +22,7 @@ func TestFileHorizontalWheelPreservesCursorAndVerticalScroll(t *testing.T) {
 		m.Update(tea.MouseWheelMsg{X: m.mainX() + 8, Y: 5, Button: tea.MouseWheelRight})
 	}
 	state := &m.tabs[m.activeTab]
-	if state.left != 203-max(1, m.mainWidth()-7) || state.top != 0 || m.document().Cursor != cursor {
+	if state.left != 203-max(1, m.editorWidth()-editorGutterWidth) || state.top != 0 || m.document().Cursor != cursor {
 		t.Fatalf("unexpected scroll/cursor: left=%d top=%d cursor=%d", state.left, state.top, m.document().Cursor)
 	}
 	if !strings.Contains(plain(m.editorLines()[0]), "END") {

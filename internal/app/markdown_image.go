@@ -50,15 +50,16 @@ func markdownImagePath(document string, destination []byte) (path string, remote
 }
 
 type markdownImageCache struct {
-	source     string
-	paths      []string
-	files      map[string]*imageState
-	remote     map[string]*markdownRemoteImage
-	remoteScan *markdownRemoteCacheScan
-	cancel     context.CancelFunc
-	job        uint64
-	key        markdownImageLayoutKey
-	blocks     []markdownImageBlock
+	source         string
+	paths          []string
+	files          map[string]*imageState
+	remote         map[string]*markdownRemoteImage
+	remoteScan     *markdownRemoteCacheScan
+	cancel         context.CancelFunc
+	job            uint64
+	key            markdownImageLayoutKey
+	blocks         []markdownImageBlock
+	layoutRevision uint64
 }
 
 type markdownImageLayoutKey struct {

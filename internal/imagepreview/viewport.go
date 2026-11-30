@@ -42,8 +42,7 @@ func (im *Image) ViewRegion(columns, rows, cellWidth, cellHeight int, zoom, cent
 // KittyRegion separates the pixel transfer from the virtual placement's text.
 // Upload once via terminal I/O; redraw placeholders without retransmitting PNGs.
 func (im *Image) KittyRegion(id int, region Region) (string, []string, error) {
-	if im.pixels == nil || id <= 0 || uint64(id) > 0xffffffff || id&0x00ffff00 != 0 ||
-		region.Columns <= 0 || region.Rows <= 0 || region.Columns > 255 || region.Rows > 255 ||
+	if im.pixels == nil || !validKittyPlacement(id, region.Columns, region.Rows) ||
 		region.Width <= 0 || region.Height <= 0 || region.Scale <= 0 {
 		return "", nil, fmt.Errorf("invalid Kitty image region")
 	}
@@ -61,7 +60,7 @@ func (im *Image) KittyRegion(id int, region Region) (string, []string, error) {
 	b := im.Bounds()
 	whole := region.X == 0 && region.Y == 0 && region.Width == float64(b.Dx()) && region.Height == float64(b.Dy())
 	if whole && width == b.Dx() && height == b.Dy() {
-		return kittyPixelRows(id, region.Columns, region.Rows, im.pixels)
+		return KittyPixelRows(id, region.Columns, region.Rows, im.pixels)
 	}
 	target := image.NewRGBA(image.Rect(0, 0, width, height))
 	sx, sy := float64(width)/region.Width, float64(height)/region.Height
@@ -78,5 +77,5 @@ func (im *Image) KittyRegion(id int, region Region) (string, []string, error) {
 	} else {
 		draw.ApproxBiLinear.Transform(target, transform, im.pixels, b, draw.Src, nil)
 	}
-	return kittyPixelRows(id, region.Columns, region.Rows, target)
+	return KittyPixelRows(id, region.Columns, region.Rows, target)
 }

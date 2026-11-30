@@ -217,6 +217,11 @@ func imageUploadOutput(t testing.TB, m *Model) string {
 			queue = append(queue, m.prepareImageUploads())
 			continue
 		}
+		if result, ok := msg.(minimapRasterResult); ok {
+			m.finishMinimapRaster(result)
+			queue = append(queue, m.prepareImageUploads())
+			continue
+		}
 		if raw, ok := runtime.Filter(runtime, msg).(tea.RawMsg); ok {
 			output.WriteString(raw.Msg.(string))
 		}

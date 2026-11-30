@@ -84,8 +84,8 @@ func TestEditorCurrentLineBorderUsesAdjacentRows(t *testing.T) {
 	for _, cursorRow := range []int{1, 1, 0} {
 		doc.SetPosition(cursorRow, 0)
 		for y, rendered := range m.editorLines() {
-			if got := ansi.StringWidth(rendered); got != m.mainWidth() {
-				t.Fatalf("row %d has width %d, want %d", y, got, m.mainWidth())
+			if got := ansi.StringWidth(rendered); got != m.editorWidth() {
+				t.Fatalf("row %d has width %d, want %d", y, got, m.editorWidth())
 			}
 			for x, cell := range uv.NewStyledString(rendered).Lines(ansi.GraphemeWidth)[0] {
 				want := x >= 7 && (y == cursorRow || y == cursorRow-1)

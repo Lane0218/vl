@@ -193,8 +193,8 @@ func (m *Model) pathCompletionOverlay(base []string, cursor *tea.Cursor) []strin
 	for _, name := range c.matches[start : start+count] {
 		width = max(width, ansi.StringWidth(name)+8)
 	}
-	width = min(width, 44, m.mainWidth())
-	x := min(cursor.X, m.mainX()+m.mainWidth()-width)
+	width = min(width, 44, m.editorWidth())
+	x := min(cursor.X, m.mainX()+m.editorWidth()-width)
 	lines := make([]string, 0, count)
 	for i, name := range c.matches[start : start+count] {
 		fg, bg := m.colors.PopupForeground, m.colors.Panel

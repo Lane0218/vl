@@ -122,6 +122,7 @@ func (m *Model) SetTerminalSize(width, height int) {
 }
 
 func (m *Model) resize() {
+	m.minimapDrag = nil
 	unchangedPosition := false
 	if m.document() != nil {
 		t := &m.tabs[m.activeTab]
@@ -297,6 +298,11 @@ func (m *Model) composeBody(frame *frameCache, key hoverRenderKey) []string {
 		divider = row(glyph, 1, color, m.colors.Background)
 		tabDivider = row(glyph, 1, color, m.colors.Panel)
 	}
+	mapRows, mapGutter, mapTop, mapEnd := m.minimapRows()
+	var emptyMinimap string
+	if len(mapGutter) != 0 && len(mapRows) == 0 {
+		emptyMinimap = row("", minimapWidth-1, m.colors.Foreground, m.colors.MinimapBackground)
+	}
 	find := m.fileFindLines()
 	findOffset := m.fileFindX() - m.mainX()
 	contentRow := m.contentRow()
@@ -323,16 +329,28 @@ func (m *Model) composeBody(frame *frameCache, key hoverRenderKey) []string {
 		if index >= 0 && index < len(find) {
 			line = row(ansi.Cut(line, 0, findOffset), findOffset, m.colors.Foreground, m.colors.Background) + find[index]
 		}
+		var mapMarker, mapContent string
+		if index >= 0 && index < len(mapGutter) {
+			mapMarker, mapContent = mapGutter[index], emptyMinimap
+			if index < len(mapRows) {
+				mapContent = mapRows[index].normal
+				if index >= mapTop && index < mapEnd {
+					mapContent = mapRows[index].active
+				}
+			}
+		}
 		if showSidebar {
 			separator := divider
 			if y == tabRow {
 				separator = tabDivider
 			}
 			if m.sidebarRight {
-				line += separator + frame.sidebar[y]
+				line += mapMarker + mapContent + separator + frame.sidebar[y]
 			} else {
-				line = frame.sidebar[y] + separator + line
+				line = frame.sidebar[y] + separator + line + mapMarker + mapContent
 			}
+		} else {
+			line += mapMarker + mapContent
 		}
 		lines[y] = line
 	}
@@ -355,8 +373,8 @@ func (m *Model) editorCursor() *tea.Cursor {
 	} else if y < len(sticky) {
 		return nil
 	}
-	x := 7 + t.editorColumn(line, col) - t.left
-	if x < 7 || x >= m.mainWidth() || y < 0 || y >= m.contentHeight() || m.fileFindAt(m.mainX()+x, m.contentRow()+y) {
+	x := editorGutterWidth + t.editorColumn(line, col) - t.left
+	if x < editorGutterWidth || x >= m.editorWidth() || y < 0 || y >= m.contentHeight() || m.fileFindAt(m.mainX()+x, m.contentRow()+y) {
 		return nil
 	}
 	shape, blink := tea.CursorBar, true
@@ -536,7 +554,7 @@ func (m *Model) ensureEditor() {
 	m.clampEditorScroll(t)
 	m.revealEditorRow(line)
 	visual := t.editorColumn(line, col)
-	w := max(1, m.mainWidth()-editorGutterWidth)
+	w := max(1, m.editorWidth()-editorGutterWidth)
 	if visual < t.left {
 		t.left = visual
 	}
@@ -548,6 +566,10 @@ func (m *Model) ensureEditor() {
 
 // Allow scrolling the last text row to the middle while keeping any trailing image reachable.
 func (m *Model) clampEditorScroll(t *tab) {
+	t.setEditorDisplayTop(min(t.editorDisplayTop(), m.editorMaxTop(t)))
+}
+
+func (m *Model) editorMaxTop(t *tab) int {
 	height := m.contentHeight()
 	lastRow := t.editorDisplayRow(len(t.doc.Lines()) - 1)
 	maxTop := max(0, lastRow-height/2)
@@ -555,7 +577,7 @@ func (m *Model) clampEditorScroll(t *tab) {
 		last := cache.blocks[len(cache.blocks)-1]
 		maxTop = max(maxTop, last.first+last.region.Rows-height)
 	}
-	t.setEditorDisplayTop(min(t.editorDisplayTop(), maxTop))
+	return maxTop
 }
 
 // displayCluster is shared by painting, cursor scrolling and mouse hit testing.
@@ -613,7 +635,7 @@ type editorRenderedRow struct {
 }
 
 func (m *Model) editorLines() []string {
-	width, height := m.mainWidth(), m.contentHeight()
+	width, height := m.editorWidth(), m.contentHeight()
 	textWidth := max(1, width-editorGutterWidth)
 	t := &m.tabs[m.activeTab]
 	d := t.doc
@@ -926,6 +948,10 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 	m.focusEditor()
 	m.blurFileFind()
 	m.lastClickKey = ""
+	if m.minimapAt(msg.X, msg.Y) {
+		m.beginMinimapDrag(msg.Y)
+		return nil
+	}
 	if m.welcomeVisible() {
 		return m.clickWelcome(msg)
 	}

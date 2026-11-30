@@ -108,7 +108,7 @@ func readEditorDiffBase(ctx context.Context, path string, standalone bool) *edit
 		return base
 	}
 	base.repo = repo
-	base.text, base.valid = repo.IndexText(ctx, filepath.ToSlash(local), editor.MaxFileSize)
+	base.text, base.valid = repo.EditorBaseText(ctx, filepath.ToSlash(local), editor.MaxFileSize)
 	if standalone {
 		base.dirs, _ = repo.MetadataDirectories(ctx)
 	}
@@ -135,8 +135,16 @@ func (m *Model) finishEditorDiff(msg editorDiffMsg) {
 // Keep the previous markers while recomputing a line edit. If lines were
 // inserted or removed, their coordinates are stale until the result arrives.
 func (state *editorDiffState) mark(doc *editor.Document, line, lineCount int) byte {
-	if line >= len(state.marks) || state.marked != doc || state.lineCount != lineCount {
+	marks := state.marksFor(doc, lineCount)
+	if line >= len(marks) {
 		return 0
 	}
-	return state.marks[line]
+	return marks[line]
+}
+
+func (state *editorDiffState) marksFor(doc *editor.Document, lineCount int) []byte {
+	if state.marked != doc || state.lineCount != lineCount {
+		return nil
+	}
+	return state.marks
 }

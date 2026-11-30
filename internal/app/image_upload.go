@@ -9,7 +9,6 @@ import (
 // Uploads belong to terminal I/O rather than cells. Keeping PNGs in cell content
 // makes every redraw parse them and every uncovered cell retransmit them.
 type imageUpload struct {
-	target       *imageState
 	payload      string
 	queued, sent bool
 }
@@ -109,13 +108,21 @@ func (m *Model) visibleImageSurfaces(visit func(*imageState, int, int)) {
 // immutable upload identities; Filter checks them again immediately before I/O.
 func (m *Model) prepareImageUploads() tea.Cmd {
 	var commands []tea.Cmd
-	queue := func(im *imageState) {
-		upload := im.upload
+	queue := func(upload *imageUpload) {
 		if upload == nil || upload.sent || upload.queued {
 			return
 		}
 		upload.queued = true
 		commands = append(commands, func() tea.Msg { return imageUploadMsg{upload} })
+	}
+	if cmd := m.prepareMinimapRaster(); cmd != nil {
+		commands = append(commands, cmd)
+	}
+	if raster := m.minimapRaster; raster != nil {
+		queue(raster.upload)
+	}
+	if cmd := m.flushRetiredImages(); cmd != nil {
+		commands = append(commands, cmd)
 	}
 	m.visibleImageSurfaces(func(im *imageState, w, h int) {
 		if m.currentImage() != nil {
@@ -125,11 +132,11 @@ func (m *Model) prepareImageUploads() tea.Cmd {
 		} else {
 			m.diffImagePreviewLines(im, w, h)
 		}
-		queue(im)
+		queue(im.upload)
 	})
 	m.visibleMarkdownImages(func(block *markdownImageBlock) {
 		block.image.regionRows(block.region)
-		queue(block.image)
+		queue(block.image.upload)
 	})
 	return tea.Batch(commands...)
 }
@@ -137,12 +144,17 @@ func (m *Model) prepareImageUploads() tea.Cmd {
 func (m *Model) imageUploadMessage(msg imageUploadMsg) tea.Msg {
 	upload := msg.upload
 	upload.queued = false
-	if upload.sent || upload.target.upload != upload {
+	if upload.sent {
 		return nil
 	}
 	visible := false
-	m.visibleImageSurfaces(func(im *imageState, _, _ int) { visible = visible || im == upload.target })
-	m.visibleMarkdownImages(func(block *markdownImageBlock) { visible = visible || block.image == upload.target })
+	if raster := m.minimapRaster; raster != nil && upload == raster.upload && m.editorWidth() != m.mainWidth() {
+		t := &m.tabs[m.activeTab]
+		current, _, _ := m.minimapViewport(t, m.minimapProjection(t))
+		visible = current == raster
+	}
+	m.visibleImageSurfaces(func(im *imageState, _, _ int) { visible = visible || im.upload == upload })
+	m.visibleMarkdownImages(func(block *markdownImageBlock) { visible = visible || block.image.upload == upload })
 	if !visible {
 		return nil
 	}

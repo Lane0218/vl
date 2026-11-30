@@ -179,7 +179,7 @@ func TestSharedFindEnglishControlsAndInlineOptions(t *testing.T) {
 	for _, control := range m.fileFindControls(m.fileFindWidth()) {
 		if control.id == "case" {
 			before := m.findWidget.options.Case
-			m.clickFileFind(m.mainWidth()-m.fileFindWidth()+control.x, control.y)
+			m.clickFileFind(m.fileFindX()-m.mainX()+control.x, control.y)
 			if m.findWidget.options.Case == before || m.search.options.Case {
 				t.Fatal("inline option did not update only the file matcher")
 			}
@@ -390,7 +390,7 @@ func TestSharedFindUndoRefreshesWorkspaceResults(t *testing.T) {
 	m.findWidget.replacement.SetValue("new")
 	for _, control := range m.fileFindControls(m.fileFindWidth()) {
 		if control.id == "replaceAll" {
-			drain(t, m, m.clickFileFind(m.mainWidth()-m.fileFindWidth()+control.x, control.y))
+			drain(t, m, m.clickFileFind(m.fileFindX()-m.mainX()+control.x, control.y))
 			break
 		}
 	}

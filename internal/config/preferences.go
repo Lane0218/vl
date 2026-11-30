@@ -37,6 +37,7 @@ func (v Vim) Enabled() bool { return v.Enable == nil || *v.Enable }
 type Appearance struct {
 	Theme          ThemePreferences   `json:"theme,omitzero"`
 	StatusBarStyle string             `json:"statusBarStyle,omitempty"`
+	Minimap        *bool              `json:"minimap,omitempty"`
 	Sidebar        SidebarPreferences `json:"sidebar,omitzero"`
 }
 

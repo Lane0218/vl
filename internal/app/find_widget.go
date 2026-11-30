@@ -420,13 +420,16 @@ func (m *Model) fileFindLines() []string {
 	m.frameSearchBox(lines, w, m.fileFindFrameHeight(), m.fileFindStatus())
 	return lines
 }
-func (m *Model) fileFindWidth() int { return min(m.mainWidth(), 64, max(30, m.mainWidth()-16)) }
-func (m *Model) fileFindX() int     { return m.mainX() + m.mainWidth() - m.fileFindWidth() }
+func (m *Model) fileFindWidth() int {
+	width := m.editorWidth()
+	return min(width, 64, max(30, width-16))
+}
+func (m *Model) fileFindX() int { return m.mainX() + m.editorWidth() - m.fileFindWidth() }
 func (m *Model) fileFindAt(x, y int) bool {
-	return x >= m.fileFindX() && x < m.mainX()+m.mainWidth() && y >= m.contentRow() && y < m.contentRow()+m.fileFindHeight()
+	return x >= m.fileFindX() && x < m.mainX()+m.editorWidth() && y >= m.contentRow() && y < m.contentRow()+m.fileFindHeight()
 }
 func (m *Model) clickFileFind(x, y int) tea.Cmd {
-	x -= m.mainWidth() - m.fileFindWidth()
+	x -= m.editorWidth() - m.fileFindWidth()
 	if x < 0 || x >= m.fileFindWidth() {
 		m.blurFileFind()
 		return nil

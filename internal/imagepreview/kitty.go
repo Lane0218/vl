@@ -12,7 +12,16 @@ import (
 	"github.com/charmbracelet/x/ansi/kitty"
 )
 
-func kittyPixelRows(id, columns, rows int, pixels image.Image) (string, []string, error) {
+func validKittyPlacement(id, columns, rows int) bool {
+	return id > 0 && uint64(id) <= 0xffffffff && id&0x00ffff00 == 0 &&
+		columns > 0 && columns <= 255 && rows > 0 && rows <= 255
+}
+
+// KittyPixelRows encodes a raster and its Unicode placeholder rows.
+func KittyPixelRows(id, columns, rows int, pixels image.Image) (string, []string, error) {
+	if !validKittyPlacement(id, columns, rows) || pixels == nil || pixels.Bounds().Empty() {
+		return "", nil, fmt.Errorf("invalid Kitty raster placement")
+	}
 	var encoded bytes.Buffer
 	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
 	if err := encoder.Encode(&encoded, pixels); err != nil {

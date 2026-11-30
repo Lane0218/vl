@@ -87,8 +87,9 @@ func (m *Model) syncWatch() {
 	for _, path := range m.snapshot.Repositories {
 		config.Directories = append(config.Directories, filepath.Join(m.repo.Root, path))
 	}
-	config.Directories = append(config.Directories, m.watchedGitDirectories()...)
-	for _, dir := range m.snapshot.GitDirectories {
+	gitDirectories := m.watchedGitDirectories()
+	config.Directories = append(config.Directories, gitDirectories...)
+	for _, dir := range gitDirectories {
 		config.Recursive = append(config.Recursive, filepath.Join(dir, "refs"))
 	}
 	m.watcher.Sync(config)
@@ -102,18 +103,19 @@ func (m *Model) handleWatch(batch watcher.Batch) tea.Cmd {
 	gitDirectories := m.watchedGitDirectories()
 	editorDiffDirty := batch.Err != nil
 	for _, path := range batch.Paths {
-		metadata := false
+		metadata, refsChanged := false, false
 		for _, dir := range gitDirectories {
 			if coversPath(dir, path) {
 				metadata = true
-				break
+				refsChanged = refsChanged || coversPath(filepath.Join(dir, "refs"), path)
 			}
 		}
 		if metadata && strings.HasSuffix(path, ".lock") {
 			continue
 		}
 		name := filepath.Base(path)
-		if name == ".gitignore" || metadata && (name == "index" || name == "config" || name == "exclude") {
+		if name == ".gitignore" || metadata && (refsChanged || name == "HEAD" || name == "packed-refs" ||
+			name == "index" || name == "config" || name == "exclude") {
 			editorDiffDirty = true
 		}
 		if !metadata {

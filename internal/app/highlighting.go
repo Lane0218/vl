@@ -82,12 +82,16 @@ func (m *Model) scheduleHighlight() tea.Cmd {
 		if t.highlightJob.text != text {
 			t.highlightJob.stop()
 		}
+		if !currentJob {
+			return m.scheduleMinimapHighlight(t, source, language)
+		}
 		return nil
 	}
 	if pending {
 		return nil
 	}
 	t.highlightJob.stop()
+	t.minimap.stopHighlight()
 	ctx, cancel := context.WithCancel(m.ctx)
 	rows := make([]int, 0, min(len(source), height*2))
 	for row := range t.highlightRowsAt(top, height, sticky, len(source), height/2) {
@@ -191,6 +195,8 @@ func (m *Model) finishBracketHighlight(msg bracketHighlightResultMsg) {
 }
 
 func (t *tab) clearHighlight() {
+	t.minimap.stopHighlight()
+	t.minimap = minimapState{}
 	t.highlightJob.stop()
 	t.highlightText, t.highlightSource, t.spans, t.bracketSpans, t.renderedRows = "", nil, nil, nil, nil
 	t.guides = nil

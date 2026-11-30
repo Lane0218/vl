@@ -12,7 +12,7 @@ func (m *Model) scrollHorizontal(delta int) bool {
 			}
 		}
 		left := t.left
-		t.left = min(max(0, t.left+delta), max(0, t.scrollWidth-max(1, m.mainWidth()-7)))
+		t.left = min(max(0, t.left+delta), max(0, t.scrollWidth-max(1, m.editorWidth()-editorGutterWidth)))
 		return t.left != left
 	}
 	if m.diffOpen {

@@ -56,6 +56,7 @@ type item struct {
 }
 
 type tab struct {
+	minimap    minimapState
 	findRanges findRangeCache
 	scopeText  string
 	scopes     []codeScope
@@ -186,6 +187,10 @@ type Model struct {
 	explorerPanel           explorerPanelID
 	outlineFocused          bool
 	resizingSidebar         bool
+	minimapEnabled          bool
+	minimapDrag             *minimapDrag
+	minimapRaster           *minimapRaster
+	minimapPending          *minimapRaster
 	textDrag                *editor.Document
 	diffDrag                *diffState
 	inputDrag               *inputDrag
@@ -293,6 +298,7 @@ func newModel(ctx context.Context, repo *gitservice.Repository, nerd, editorOnly
 	dark, light := theme.Builtin(theme.DefaultDarkID), theme.Builtin(theme.DefaultLightID)
 	m := &Model{displayLanguage: i18n.English, cellWidth: 8, cellHeight: 16, colors: dark.Palette(), colorTheme: dark, darkTheme: dark, lightTheme: light, ctx: ctx, cancel: cancel, repo: repo, width: 120, height: 36, nerd: nerd, editorOnly: editorOnly, sidebar: !editorOnly, sidebarVisible: !editorOnly, split: true, diffState: newDiffState(), input: input, activeTab: -1, notice: "Loading repository…"}
 	m.statusBarStyle = statusBarStandard
+	m.minimapEnabled = true
 	m.gitUnavailable = !editorOnly && !repo.DiscoveryPending() && !gitservice.Available()
 	m.snapshot.NoRepository = editorOnly || !repo.HasRepository()
 	if editorOnly || repo.DiscoveryPending() {
@@ -539,6 +545,7 @@ func (m *Model) preview() tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 	switch msg.(type) {
 	case tea.MouseClickMsg:
+		m.minimapDrag = nil
 		previous := m.textClick
 		defer func() {
 			if m.textClick == previous {
@@ -547,6 +554,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		}()
 	case tea.KeyPressMsg, tea.PasteMsg, tea.BlurMsg, tea.MouseWheelMsg, tea.WindowSizeMsg:
 		m.textClick = textClick{}
+		m.minimapDrag = nil
 		m.inputDrag = nil
 	}
 	// Normalize the Vim escape chord before any input handler sees it.
@@ -561,7 +569,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 	}
 	_, motion := msg.(tea.MouseMotionMsg)
 	m.hoverOnly = motion && !m.resizingSidebar && !m.welcomeOrbit.dragging &&
-		m.textDrag == nil && m.diffDrag == nil && m.inputDrag == nil && m.imagePan == nil
+		m.textDrag == nil && m.diffDrag == nil && m.inputDrag == nil && m.imagePan == nil && m.minimapDrag == nil
 	_, wheel := msg.(tea.MouseWheelMsg)
 	var scrolled scrollRegion
 	var timelineContent []string
@@ -698,7 +706,9 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 	case pullRequestDiffMsg:
 		return m, m.applyPullRequestDiff(msg)
 	case tea.ColorProfileMsg:
+		width := m.editorWidth()
 		m.monochrome = msg.Profile <= colorprofile.ASCII
+		m.resizeIfEditorWidthChanged(width)
 	case markdownImageLoadedMsg:
 		m.finishMarkdownImage(msg)
 	case markdownRemoteImageMsg:
@@ -706,14 +716,18 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 	case markdownRemoteCacheMsg:
 		m.finishMarkdownRemoteCache(msg)
 	case uv.KittyGraphicsEvent:
+		width := m.editorWidth()
 		m.imageCapability(msg)
+		m.resizeIfEditorWidthChanged(width)
 	case imageProbeTimeoutMsg:
 		m.kittyProbeDone = true
 	case uv.CellSizeEvent:
 		m.imagePan = nil
 		if msg.Width > 0 && msg.Height > 0 && msg.Width <= 256 && msg.Height <= 256 &&
 			(msg.Width != m.cellWidth || msg.Height != m.cellHeight) {
+			width := m.editorWidth()
 			m.cellWidth, m.cellHeight = msg.Width, msg.Height
+			m.resizeIfEditorWidthChanged(width)
 			for i := range m.tabs {
 				if im := m.tabs[i].image; im != nil {
 					im.rows = nil
@@ -780,6 +794,10 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		m.finishReload(msg)
 	case editorDiffMsg:
 		m.finishEditorDiff(msg)
+	case minimapRasterResult:
+		m.finishMinimapRaster(msg)
+	case minimapHighlightResult:
+		m.finishMinimapHighlight(msg)
 	case highlightStartMsg:
 		return m, m.startHighlight(msg.request)
 	case highlightResultMsg:
@@ -793,6 +811,14 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			d.diffSyntax = msg.spans
 		}
 	case tea.MouseMotionMsg:
+		if m.minimapDrag != nil {
+			if msg.Button == tea.MouseLeft {
+				m.dragMinimap(msg.Y)
+			} else {
+				m.minimapDrag = nil
+			}
+			return m, nil
+		}
 		if m.welcomeOrbit.dragging {
 			if msg.Button == tea.MouseLeft {
 				m.dragWelcomeArt(msg.X, msg.Y)
@@ -823,6 +849,13 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			}
 		}
 	case tea.MouseReleaseMsg:
+		if m.minimapDrag != nil {
+			if msg.Button == tea.MouseLeft || msg.Button == tea.MouseNone {
+				m.dragMinimap(msg.Y)
+			}
+			m.minimapDrag = nil
+			return m, nil
+		}
 		if m.welcomeOrbit.dragging {
 			if msg.Button == tea.MouseLeft || msg.Button == tea.MouseNone {
 				m.dragWelcomeArt(msg.X, msg.Y)
@@ -1100,7 +1133,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		}
 		if msg.Button == tea.MouseWheelLeft || msg.Button == tea.MouseWheelRight ||
 			msg.Mod.Contains(tea.ModShift) && (msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown) {
-			if !m.sidebarAt(msg.X) {
+			if !m.sidebarAt(msg.X) && !m.minimapAt(msg.X, msg.Y) {
 				delta := 3
 				if msg.Button == tea.MouseWheelLeft || msg.Button == tea.MouseWheelUp {
 					delta = -delta

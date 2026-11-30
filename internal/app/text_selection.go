@@ -61,7 +61,7 @@ func (m *Model) positionEditor(x, y int, extend bool) {
 		t.vim.Reset(d)
 	}
 	line := min(len(d.Lines())-1, max(0, m.editorRowAt(y-m.contentRow(), true)))
-	col := textColumn(d.Lines()[line], x-m.mainX()-7+t.left, t.tableRows()[line])
+	col := textColumn(d.Lines()[line], min(x-m.mainX(), m.editorWidth()-1)-editorGutterWidth+t.left, t.tableRows()[line])
 	anchor := d.Anchor
 	if anchor < 0 {
 		anchor = d.Cursor

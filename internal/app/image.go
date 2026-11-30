@@ -114,7 +114,7 @@ func (im *imageState) setRegion(region imagepreview.Region, payload string, cont
 	im.region, im.content, im.renderErr = region, content, err
 	im.rows, im.upload = nil, nil
 	if err == nil {
-		im.upload = &imageUpload{target: im, payload: payload}
+		im.upload = &imageUpload{payload: payload}
 	}
 }
 

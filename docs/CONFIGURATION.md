@@ -6,6 +6,8 @@ Press `Ctrl+,` to open `~/.config/vl/vl.config.json`. It accepts JSONC comments 
 
 For visual settings, press `Ctrl+P` and choose **Appearance: Color Theme**, **Appearance: Toggle Sidebar Position**, or **Appearance: Toggle Sidebar Visibility**.
 
+The syntax-colored minimap appears on the right by default in terminals with Kitty graphics and an editor area at least 76 columns wide. To hide it, run **Appearance: Toggle Minimap** from the command palette or set `"appearance": { "minimap": false }`. Click to jump or drag the shaded viewport to scroll. The minimap and editor gutter mark line changes, including staged edits, in files that exist in `HEAD`.
+
 ## Customize keys and input
 
 - Run **Preferences: Toggle Vim Mode** from the command palette to enable or disable [Vim keybindings](VIM.md).

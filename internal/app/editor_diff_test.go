@@ -13,7 +13,7 @@ import (
 	"github.com/foursmith/vl/internal/watcher"
 )
 
-func TestEditorDiffTracksBufferAndIndex(t *testing.T) {
+func TestEditorDiffTracksBufferAndHEAD(t *testing.T) {
 	for _, mode := range []string{"workspace", "standalone"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
@@ -25,14 +25,15 @@ func TestEditorDiffTracksBufferAndIndex(t *testing.T) {
 			}
 			runGit := func(args ...string) {
 				t.Helper()
-				cmd := exec.Command("git", args...)
+				cmd := exec.Command("git", append([]string{"-c", "user.name=VL Test", "-c", "user.email=vl@example.invalid"}, args...)...)
 				cmd.Dir = dir
 				if output, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("git %v: %s: %v", args, output, err)
 				}
 			}
-			runGit("init", "-q")
+			runGit("init", "-q", "-b", "main")
 			runGit("add", "--", "demo.txt")
+			runGit("commit", "-qm", "baseline")
 			repo, err := gitservice.Open(t.Context(), dir)
 			if err != nil {
 				t.Fatal(err)
@@ -91,7 +92,83 @@ func TestEditorDiffTracksBufferAndIndex(t *testing.T) {
 			m.snapshot.GitDirectories = dirs
 			drain(t, m, m.handleWatch(watcher.Batch{Paths: []string{filepath.Join(dirs[0], "index")}}))
 			drain(t, m, m.scheduleEditorDiff())
+			assertMarks("~ -+")
+
+			runGit("commit", "-qm", "changes")
+			ref := filepath.Join(dirs[0], "refs", "heads", "main")
+			drain(t, m, m.handleWatch(watcher.Batch{Paths: []string{ref}}))
+			drain(t, m, m.scheduleEditorDiff())
 			assertMarks("    ")
 		})
 	}
+}
+
+func TestMinimapAndEditorGutterShowTheSameGitChanges(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "demo.txt")
+	middle := strings.Repeat("keep\n", 20)
+	original := "first\n" + middle + "last\n"
+	staged := "staged\n" + middle + "last\n"
+	working := "staged\n" + middle + "unsaved\n"
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=VL Test", "-c", "user.email=vl@example.invalid"}, args...)...)
+		cmd.Dir = dir
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s: %v", args, output, err)
+		}
+	}
+	runGit("init", "-q", "-b", "main")
+	write(original)
+	runGit("add", "demo.txt")
+	runGit("commit", "-qm", "baseline")
+	write(staged)
+	runGit("add", "demo.txt")
+
+	m, err := NewEditor(t.Context(), path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	d := m.document()
+	state := &m.tabs[m.activeTab].editorDiff
+	drain(t, m, m.scheduleEditorDiff())
+	if got := state.mark(d, 0, len(d.Lines())); got != '~' {
+		t.Fatalf("editor gutter before enabling minimap = %q, want ~", got)
+	}
+	m.kittySupported = true
+	m.SetTerminalSize(100, 30)
+	assertMarks := func(first, last bool) {
+		t.Helper()
+		rows := m.editorLines()
+		_, gutter, _, _ := m.minimapRows()
+		layout := m.minimapLayout(&m.tabs[m.activeTab])
+		for _, update := range []struct {
+			line int
+			want bool
+		}{{0, first}, {21, last}} {
+			editorMark := strings.Contains(plain(rows[update.line])[:editorGutterWidth], "~")
+			mapMark := plain(gutter[update.line*layout.height/layout.extent]) == "▎"
+			if editorMark != update.want || mapMark != update.want {
+				t.Errorf("line %d: editor and minimap marks = %t/%t, want %t", update.line+1, editorMark, mapMark, update.want)
+			}
+		}
+	}
+	assertMarks(true, false)
+
+	d.Edit(working)
+	drain(t, m, m.scheduleEditorDiff())
+	assertMarks(true, true)
+
+	ref := filepath.Join(state.base.dirs[0], "refs", "heads", "main")
+	runGit("commit", "-qm", "stage becomes HEAD")
+	drain(t, m, m.handleWatch(watcher.Batch{Paths: []string{ref}}))
+	drain(t, m, m.scheduleEditorDiff())
+	assertMarks(false, true)
 }
