@@ -50,6 +50,14 @@ brew install git ripgrep gh resvg font-jetbrains-mono-nerd-font
 
 Select **JetBrainsMono Nerd Font Mono** in your terminal’s font settings to display file icons. For GitHub pull requests, run `gh auth login`. The built-in macOS `curl` can load remote images in Markdown.
 
+### Nix
+
+```sh
+nix profile install github:foursmith/vl
+```
+
+See the [NixOS configuration example](docs/INSTALL.md#nix).
+
 ### Go
 
 Requires Go 1.27.3 or newer.
@@ -108,6 +116,8 @@ Text files open in **Vim Normal mode** by default. Press `i` to type and `Esc` t
 - [Configuration](https://vl.foursmith.com/docs/configuration) for themes, input methods, and integrations.
 
 ## Development
+
+With Nix, run `nix develop` in the checkout to load the pinned Go toolchain, Make, and the tools vl uses at runtime.
 
 ```sh
 make build  # updates bin/vl

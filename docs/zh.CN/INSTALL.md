@@ -16,6 +16,34 @@ brew install git ripgrep gh resvg font-jetbrains-mono-nerd-font
 
 在终端的字体设置中选用 **JetBrainsMono Nerd Font Mono** 来显示文件图标。要审阅 GitHub PR，再运行 `gh auth login`。Markdown 中的远程图片可以用 macOS 自带的 `curl` 加载。
 
+## Nix
+
+Flake 支持 x86-64 和 ARM64 Linux，以及 Apple Silicon Mac。启用 `nix-command` 和 `flakes` 实验功能后即可安装。
+
+```sh
+nix profile install github:foursmith/vl
+```
+
+新版 Nix 推荐使用 `nix profile add github:foursmith/vl`，以免出现 `install` 的弃用提示。
+
+如果 NixOS 配置使用 Flake，在 `flake.nix` 中添加以下输入。
+
+```nix
+inputs.vl.url = "github:foursmith/vl";
+```
+
+将 `vl` 加入 `outputs` 函数的参数，并在 NixOS 配置的 `modules` 列表中加入以下模块。
+
+```nix
+({ pkgs, ... }: {
+  environment.systemPackages = [
+    vl.packages.${pkgs.stdenv.hostPlatform.system}.default
+  ];
+})
+```
+
+在 vl 仓库目录中运行 `nix develop`，即可使用锁定版本的 Go 工具链和 Make。运行 `nix build` 后，可执行文件位于 `result/bin/vl`。
+
 ## Go
 
 需要 Go 1.27.3 或更高版本。

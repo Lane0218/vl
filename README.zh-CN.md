@@ -50,6 +50,14 @@ brew install git ripgrep gh resvg font-jetbrains-mono-nerd-font
 
 在终端的字体设置中选用 **JetBrainsMono Nerd Font Mono** 来显示文件图标。要审阅 GitHub PR，再运行 `gh auth login`。Markdown 中的远程图片可以用 macOS 自带的 `curl` 加载。
 
+### Nix
+
+```sh
+nix profile install github:foursmith/vl
+```
+
+参见 [NixOS 配置示例](docs/zh.CN/INSTALL.md#nix)。
+
 ### Go
 
 需要 Go 1.27.3 或更高版本。
@@ -108,6 +116,8 @@ make build
 - [VL 配置](https://vl.foursmith.com/zh-CN/docs/configuration)涵盖主题、输入法和集成。
 
 ## 开发
+
+使用 Nix 时，在仓库目录下运行 `nix develop`，即可使用锁定版本的 Go 工具链、Make 和 vl 运行时所用的工具。
 
 ```sh
 make build  # 更新 bin/vl

@@ -16,6 +16,34 @@ brew install git ripgrep gh resvg font-jetbrains-mono-nerd-font
 
 Select **JetBrainsMono Nerd Font Mono** in your terminal’s font settings to display file icons. For GitHub pull requests, run `gh auth login`. The built-in macOS `curl` can load remote images in Markdown.
 
+## Nix
+
+The Flake supports Linux on x86-64 and ARM64, and macOS on Apple Silicon. Enable the `nix-command` and `flakes` experimental features to install vl.
+
+```sh
+nix profile install github:foursmith/vl
+```
+
+On newer Nix versions, use `nix profile add github:foursmith/vl` to avoid the deprecation warning for `install`.
+
+For a flake-based NixOS configuration, add this input to your `flake.nix`.
+
+```nix
+inputs.vl.url = "github:foursmith/vl";
+```
+
+Add `vl` to the `outputs` function arguments and include this module in your NixOS configuration's `modules` list.
+
+```nix
+({ pkgs, ... }: {
+  environment.systemPackages = [
+    vl.packages.${pkgs.stdenv.hostPlatform.system}.default
+  ];
+})
+```
+
+In a vl checkout, `nix develop` loads the pinned Go toolchain and Make. Run `nix build` to build the package at `result/bin/vl`.
+
 ## Go
 
 Requires Go 1.27.3 or newer.
