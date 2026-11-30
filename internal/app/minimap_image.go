@@ -14,13 +14,14 @@ import (
 )
 
 type minimapRaster struct {
-	key        minimapRasterKey
-	document   *editor.Document
-	id         int
-	upload     *imageUpload
-	rows       []minimapRow
-	nativeRows []minimapRow
-	bounds     image.Rectangle
+	key          minimapRasterKey
+	document     *editor.Document
+	id           int
+	upload       *imageUpload
+	nativeUpload string
+	rows         []minimapRow
+	nativeRows   []minimapRow
+	bounds       image.Rectangle
 }
 
 // Classic Kitty draws pixels after the text frame. Paint only the background
@@ -66,8 +67,16 @@ type minimapRasterResult struct {
 
 func (m *Model) prepareMinimapRaster() tea.Cmd {
 	if m.editorWidth() == m.mainWidth() {
-		m.retireMinimapRaster()
-		if pending := m.minimapPending; pending != nil {
+		// A resize can hide the minimap without changing its raster geometry.
+		// Keep the current document's pixels ready for the first wider frame.
+		doc := m.document()
+		if !m.minimapEnabled || m.monochrome {
+			doc = nil
+		}
+		if raster := m.minimapRaster; raster != nil && raster.document != doc {
+			m.retireMinimapRaster()
+		}
+		if pending := m.minimapPending; pending != nil && pending.document != doc {
 			delete(m.imageIDs, pending.id)
 			m.minimapPending = nil
 		}
@@ -130,7 +139,7 @@ func (m *Model) finishMinimapRaster(result minimapRasterResult) {
 		return
 	}
 	m.minimapPending = nil
-	if m.editorWidth() == m.mainWidth() || m.document() != raster.document {
+	if !m.minimapEnabled || m.monochrome || m.document() != raster.document {
 		delete(m.imageIDs, raster.id)
 		return
 	}

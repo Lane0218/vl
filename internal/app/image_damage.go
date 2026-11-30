@@ -20,6 +20,7 @@ type imageDamageTracker struct {
 	wrap, savedWrap, autoWrap        bool
 	alternate                        bool
 	uploading                        int
+	lastUpload                       int
 	printable                        []byte
 	placements                       []nativeImagePlacement
 	damaged                          map[int]bool
@@ -159,6 +160,7 @@ func (t *imageDamageTracker) esc(cmd ansi.Cmd) {
 		}
 	case 'c':
 		t.x, t.y, t.top, t.bottom, t.wrap = 0, 0, 0, t.height-1, false
+		t.lastUpload = 0
 		t.all()
 	}
 }
@@ -176,6 +178,7 @@ func (t *imageDamageTracker) csi(cmd ansi.Cmd, params ansi.Params) {
 				case 47, 1047, 1049:
 					t.alternate = cmd.Final() == 'h'
 					t.x, t.y, t.wrap = 0, 0, false
+					t.lastUpload = 0
 					t.all()
 				}
 			}
@@ -226,6 +229,8 @@ func (t *imageDamageTracker) csi(cmd ansi.Cmd, params ansi.Params) {
 			t.touch(0, 0, t.width, t.y)
 			t.touch(0, t.y, t.x+1, t.y+1)
 		case 2:
+			// Some terminals drop the pixel data along with the placements.
+			t.lastUpload = 0
 			t.all()
 		}
 	case 'X':
@@ -284,6 +289,7 @@ func (t *imageDamageTracker) apc(data []byte) {
 	} else {
 		if id != 0 {
 			t.damaged[id] = true
+			t.lastUpload = id
 		}
 		t.uploading = 0
 	}

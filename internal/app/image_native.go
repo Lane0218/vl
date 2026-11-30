@@ -19,6 +19,8 @@ type nativeImagePlacement struct {
 type nativeImageFrame struct {
 	width, height int
 	placements    []nativeImagePlacement
+	minimapID     int
+	minimapUpload string
 }
 
 func (m *Model) nativeImageFrame() *nativeImageFrame {
@@ -30,6 +32,7 @@ func (m *Model) nativeImageFrame() *nativeImageFrame {
 		m.editorWidth() != m.mainWidth() && !m.mainShowsSidebar() && !raster.bounds.Empty() {
 		t := &m.tabs[m.activeTab]
 		if current, _, _ := m.minimapViewport(t, m.minimapProjection(t)); current == raster {
+			frame.minimapID, frame.minimapUpload = raster.id, raster.nativeUpload
 			frame.placements = append(frame.placements, nativeImagePlacement{
 				id: raster.id, x: m.mainX() + m.editorWidth() + 1 + raster.bounds.Min.X,
 				y: m.contentRow() + raster.bounds.Min.Y, columns: raster.bounds.Dx(), rows: raster.bounds.Dy(),
@@ -105,9 +108,15 @@ func (w *nativeImageWriter) Write(p []byte) (int, error) {
 		}
 	}
 	placed := false
+	replayed := 0
 	for _, placement := range current {
-		if slices.Contains(w.previous, placement) && !w.damage.damaged[placement.id] {
+		replay := placement.id == frame.minimapID && frame.minimapUpload != "" && placement.id != w.damage.lastUpload
+		if slices.Contains(w.previous, placement) && !w.damage.damaged[placement.id] && !replay {
 			continue
+		}
+		if replay {
+			commands.WriteString(frame.minimapUpload)
+			replayed = placement.id
 		}
 		if !placed {
 			commands.WriteString("\x1b7")
@@ -143,6 +152,9 @@ func (w *nativeImageWriter) Write(p []byte) (int, error) {
 	}
 	if err != nil {
 		return 0, err
+	}
+	if replayed != 0 {
+		w.damage.lastUpload = replayed
 	}
 	return len(p), nil
 }

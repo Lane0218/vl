@@ -135,7 +135,7 @@ func (m *Model) prepareImageUploads() tea.Cmd {
 	if cmd := m.prepareMinimapRaster(); cmd != nil {
 		commands = append(commands, cmd)
 	}
-	if raster := m.minimapRaster; raster != nil {
+	if raster := m.minimapRaster; raster != nil && m.editorWidth() != m.mainWidth() {
 		queue(raster.upload)
 	}
 	if cmd := m.flushRetiredImages(); cmd != nil {
@@ -164,12 +164,12 @@ func (m *Model) imageUploadMessage(msg imageUploadMsg) tea.Msg {
 	if !upload.pending(m.kittySupported) {
 		return nil
 	}
-	visible := false
+	var minimap *minimapRaster
 	if raster := m.minimapRaster; raster != nil && upload == raster.upload && m.editorWidth() != m.mainWidth() {
 		t := &m.tabs[m.activeTab]
-		current, _, _ := m.minimapViewport(t, m.minimapProjection(t))
-		visible = current == raster
+		minimap, _, _ = m.minimapViewport(t, m.minimapProjection(t))
 	}
+	visible := minimap != nil
 	m.visibleImageSurfaces(func(im *imageState, _ image.Rectangle) { visible = visible || im.upload == upload })
 	m.visibleMarkdownImages(func(block *markdownImageBlock) { visible = visible || block.image.upload == upload })
 	if !visible {
@@ -192,6 +192,9 @@ func (m *Model) imageUploadMessage(msg imageUploadMsg) tea.Msg {
 		header = strings.Replace(header, ",U=1", "", 1)
 		payload = header + payload[end:]
 		upload.native = true
+		if minimap != nil {
+			minimap.nativeUpload = payload
+		}
 	}
 	upload.sent, upload.payload = true, ""
 	return tea.RawMsg{Msg: payload}

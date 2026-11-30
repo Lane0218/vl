@@ -85,7 +85,8 @@ func TestClassicKittyMinimapReusesPixelsAcrossInteractions(t *testing.T) {
 	if a, b := m.document().Selection(); a != 1 || b != 8 {
 		t.Fatal("classic minimap drag changed the editor selection")
 	}
-	if upload := frame(); upload != "" || m.minimapRaster != raster || !strings.Contains(output.String(), place) {
+	if upload := frame(); upload != "" || m.minimapRaster != raster ||
+		!strings.Contains(output.String(), place) || strings.Contains(output.String(), "f=100") {
 		t.Fatal("scrolling did not retain and restore the existing minimap pixels")
 	}
 	m.openPalette()
@@ -97,13 +98,23 @@ func TestClassicKittyMinimapReusesPixelsAcrossInteractions(t *testing.T) {
 		t.Fatal("closing the palette did not restore the cached minimap")
 	}
 	m.SetTerminalSize(100, 24)
-	frame()
-	if len(r.imageFrame.Load().placements) != 0 || m.minimapRaster != nil || m.editorWidth() != m.mainWidth() {
-		t.Fatal("classic minimap survived a resize below its minimum width")
+	if frame() != "" || len(r.imageFrame.Load().placements) != 0 ||
+		m.minimapRaster != raster || m.editorWidth() != m.mainWidth() ||
+		!strings.Contains(output.String(), "a=d,d=i") {
+		t.Fatal("narrowing did not hide the classic placement while retaining its pixels")
+	}
+	// Rex drops the uploaded pixels on erase-display, even while the minimap
+	// is hidden. The next placement must send those pixels again.
+	if _, err := io.WriteString(writer, "\x1b[2J"); err != nil {
+		t.Fatal(err)
 	}
 	m.SetTerminalSize(140, 24)
-	if !strings.Contains(frame(), "a=t") || len(r.imageFrame.Load().placements) == 0 {
-		t.Fatal("classic minimap did not return after enlarging the terminal")
+	upload := frame()
+	wire := output.String()
+	replayAt, placeAt := strings.Index(wire, "f=100"), strings.Index(wire, place)
+	if upload != "" || len(r.imageFrame.Load().placements) == 0 ||
+		replayAt < 0 || placeAt <= replayAt {
+		t.Fatal("widening did not replay the cached pixels before placing the minimap")
 	}
 	m.setMinimap(false, false)
 	frame()

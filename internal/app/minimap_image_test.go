@@ -70,6 +70,42 @@ func TestMinimapPixelUploadStaysStaticWhenScrolling(t *testing.T) {
 	}
 }
 
+func TestMinimapRestoresOnFirstWideFrame(t *testing.T) {
+	for _, style := range []struct {
+		name  string
+		dots  bool
+		glyph rune
+	}{
+		{name: "dots", dots: true, glyph: '⣿'},
+		{name: "Kitty placeholders", glyph: kitty.Placeholder},
+	} {
+		t.Run(style.name, func(t *testing.T) {
+			m := tabWorkspace(t, 1)
+			defer m.Close()
+			m.openFile("file0.go")
+			m.SetTerminalSize(140, 24)
+			m.document().Edit(strings.Repeat("var value = 42\n", 150))
+			m.kittySupported = true
+			m.setMinimap(true, style.dots)
+			imageUploadOutput(t, m)
+			raster := m.minimapRaster
+			r := NewRuntime(m, nil)
+			if !strings.ContainsRune(r.View().Content, style.glyph) {
+				t.Fatal("minimap was missing before resizing")
+			}
+			r.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
+			if strings.ContainsRune(r.View().Content, style.glyph) {
+				t.Fatal("minimap was visible below its minimum width")
+			}
+			r.Update(tea.WindowSizeMsg{Width: 140, Height: 24})
+			// Check the first frame before executing any resize commands.
+			if !strings.ContainsRune(r.View().Content, style.glyph) || m.minimapRaster != raster {
+				t.Fatal("first wide frame did not reuse the previous minimap")
+			}
+		})
+	}
+}
+
 func TestMinimapRasterPreservesColorRunsAndWhitespace(t *testing.T) {
 	samples := []minimapSource{
 		{text: "  abc de", spans: []highlight.Span{{Start: 2, End: 5, Color: "#FF3300"}, {Start: 6, End: 8, Color: "#0088FF"}}},
