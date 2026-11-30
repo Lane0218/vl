@@ -22,6 +22,22 @@ type Document struct {
 	indentation         string
 	savedCRLF, savedBOM bool
 	CRLF, BOM           bool
+	newFile             bool
+}
+
+// OpenOrNew opens a text file or prepares an empty buffer for a new path.
+func OpenOrNew(path string) (*Document, error) {
+	d, err := Open(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		return d, err
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return Open(path)
+	}
+	if parent, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		path = filepath.Join(parent, filepath.Base(path))
+	}
+	return &Document{Buffer: Buffer{Anchor: -1}, Path: path, newFile: true}, nil
 }
 
 func Open(path string) (*Document, error) {
@@ -100,7 +116,11 @@ func (d *Document) encode(text string) []byte {
 }
 
 // SameDisk compares the last disk snapshots without changing save conflict guards.
-func (d *Document) SameDisk(other *Document) bool { return bytes.Equal(d.saved, other.saved) }
+func (d *Document) SameDisk(other *Document) bool {
+	return d.newFile == other.newFile && bytes.Equal(d.saved, other.saved)
+}
+
+func (d *Document) NewFile() bool { return d.newFile }
 
 func (d *Document) Dirty() bool {
 	return !d.ReadOnly && (d.Text != d.savedText || d.CRLF != d.savedCRLF || d.BOM != d.savedBOM)
@@ -135,6 +155,7 @@ func (d *Document) SaveWorkspaceEdit(text string) error {
 }
 
 func (d *Document) markSaved(data []byte) {
+	d.newFile = false
 	d.saved = data
 	d.savedText, d.savedCRLF, d.savedBOM = d.Text, d.CRLF, d.BOM
 }
@@ -143,26 +164,30 @@ func (d *Document) writeFile(data []byte) error {
 	if d.ReadOnly {
 		return errors.New("file is read-only")
 	}
-	current, err := os.ReadFile(d.Path)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(current, d.saved) {
-		return errors.New("file changed on disk; reopen it before saving")
-	}
-	info, err := os.Stat(d.Path)
-	if err != nil {
-		return err
-	}
-	if info.Mode().Perm()&0222 == 0 {
-		return errors.New("file is read-only")
+	mode := os.FileMode(0600)
+	if !d.newFile {
+		current, err := os.ReadFile(d.Path)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(current, d.saved) {
+			return errors.New("file changed on disk; reopen it before saving")
+		}
+		info, err := os.Stat(d.Path)
+		if err != nil {
+			return err
+		}
+		mode = info.Mode().Perm()
+		if mode&0222 == 0 {
+			return errors.New("file is read-only")
+		}
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(d.Path), ".vl-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if err = tmp.Chmod(info.Mode().Perm()); err == nil {
+	if err = tmp.Chmod(mode); err == nil {
 		_, err = tmp.Write(data)
 	}
 	if err == nil {
@@ -175,8 +200,16 @@ func (d *Document) writeFile(data []byte) error {
 	if closeErr != nil {
 		return closeErr
 	}
+	if d.newFile {
+		// Publish the complete file without replacing a path created since opening.
+		err := os.Link(tmp.Name(), d.Path)
+		if errors.Is(err, os.ErrExist) {
+			return errors.New("file changed on disk; reopen it before saving")
+		}
+		return err
+	}
 	// Recheck after writing the temporary file so external edits are not silently overwritten.
-	current, err = os.ReadFile(d.Path)
+	current, err := os.ReadFile(d.Path)
 	if err != nil {
 		return err
 	}

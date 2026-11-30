@@ -12,6 +12,49 @@ import (
 	"github.com/foursmith/vl/internal/config"
 )
 
+func TestEditorModeCreatesFileOnEditedSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.txt")
+	m, err := NewEditor(t.Context(), path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	d := m.document()
+	if d.Text != "" || d.Dirty() {
+		t.Fatal("new editor did not start clean and empty")
+	}
+
+	drain(t, m, press(m, "f5"))
+	if m.document() != d || m.tabs[m.activeTab].diskNotice != "" {
+		t.Fatal("refresh treated the new file as unavailable")
+	}
+	press(m, "ctrl+s")
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("saving an unedited buffer changed the disk: %v", err)
+	}
+
+	d.Insert("hello 世界\n")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	press(m, "ctrl+s")
+	if data, err := os.ReadFile(path); err != nil || len(data) != 0 || !d.Dirty() {
+		t.Fatalf("save did not preserve a concurrent empty file and the edit: %q, %v", data, err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	press(m, "ctrl+s")
+	if data, err := os.ReadFile(path); err != nil || string(data) != d.Text || d.Dirty() || d.NewFile() {
+		t.Fatalf("edited save did not create the file: %q, %v", data, err)
+	}
+	d.Insert("again\n")
+	press(m, "ctrl+s")
+	if data, err := os.ReadFile(path); err != nil || string(data) != d.Text || d.Dirty() {
+		t.Fatalf("second save did not update the file: %q, %v", data, err)
+	}
+}
+
 func TestOpenConfigurationFromStandalonePalette(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "file.txt")

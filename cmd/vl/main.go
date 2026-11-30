@@ -31,6 +31,7 @@ Usage:
   vl preview [options] file
 
 Open a folder in the workspace viewer or a file in the editor.
+A new file is created when you edit and save it.
 Line and column numbers start at 1. With no path, reopen the most recent existing workspace
 or report an error if none remain.
 
@@ -298,10 +299,10 @@ func startupModel(ctx context.Context, path string, icons bool) (*app.Model, *gi
 		return nil, nil, false, err
 	}
 	info, err := os.Stat(path)
-	if err != nil {
+	if err != nil && (!os.IsNotExist(err) || path == "" || os.IsPathSeparator(path[len(path)-1])) {
 		return nil, nil, false, err
 	}
-	if !info.IsDir() {
+	if err != nil || !info.IsDir() {
 		m, err := app.NewEditor(ctx, path, icons)
 		if err == nil && line > 0 {
 			m.SetEditorPosition(line, column)

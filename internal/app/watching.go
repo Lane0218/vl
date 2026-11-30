@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -180,6 +182,10 @@ func (m *Model) finishReload(msg fileReloadMsg) {
 		}
 		if msg.err != nil {
 			t.reloadWhenClean = false
+			if t.doc.NewFile() && errors.Is(msg.err, fs.ErrNotExist) {
+				t.diskNotice = ""
+				return
+			}
 			notice := m.tr("File unavailable on disk: %s: %s", filepath.Base(t.doc.Path), m.tr(msg.err.Error()))
 			t.diskNotice = notice
 			return

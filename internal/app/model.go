@@ -1380,6 +1380,12 @@ func (m *Model) saveEditor(closeAfter bool) tea.Cmd {
 		m.notice = m.tr("Open a file to edit first")
 		return nil
 	}
+	if d.NewFile() && !d.Dirty() {
+		if closeAfter {
+			return m.closeTab()
+		}
+		return nil
+	}
 	if err := m.saveDocument(d); err != nil {
 		m.notice = m.tr(err.Error())
 		return nil
@@ -1393,6 +1399,7 @@ func (m *Model) saveEditor(closeAfter bool) tea.Cmd {
 }
 
 func (m *Model) saveDocument(d *editor.Document) error {
+	wasNew := d.NewFile()
 	var err error
 	if m.preferencesStore != nil {
 		err = m.preferencesStore.SaveFile(d.Path, d.Save)
@@ -1410,6 +1417,9 @@ func (m *Model) saveDocument(d *editor.Document) error {
 		}
 	}
 	m.invalidateWorktreeDiffs(d.Path)
+	if wasNew {
+		m.syncWatch()
+	}
 	return nil
 }
 

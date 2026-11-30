@@ -15,7 +15,7 @@ func NewEditor(ctx context.Context, path string, nerd bool) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc, err := editor.Open(abs)
+	doc, err := editor.OpenOrNew(abs)
 	if err != nil {
 		return nil, err
 	}

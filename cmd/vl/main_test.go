@@ -120,8 +120,20 @@ func TestStartupFileBypassesGit(t *testing.T) {
 	if !only || repo != nil {
 		t.Fatal("file opened as workspace")
 	}
-	if _, _, _, err := startupModel(context.Background(), filepath.Join(dir, "missing"), false); err == nil {
-		t.Fatal("missing file accepted")
+}
+
+func TestStartupMissingFileOpensEditorWithoutCreatingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.txt")
+	m, repo, only, err := startupModel(t.Context(), path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if !only || repo != nil {
+		t.Fatal("missing file opened as workspace")
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("opening a new file changed the disk: %v", err)
 	}
 }
 
