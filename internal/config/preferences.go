@@ -38,6 +38,7 @@ type Appearance struct {
 	Theme          ThemePreferences   `json:"theme,omitzero"`
 	StatusBarStyle string             `json:"statusBarStyle,omitempty"`
 	Minimap        *bool              `json:"minimap,omitempty"`
+	MinimapStyle   string             `json:"minimapStyle,omitempty"`
 	Sidebar        SidebarPreferences `json:"sidebar,omitzero"`
 }
 

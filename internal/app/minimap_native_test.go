@@ -105,7 +105,7 @@ func TestClassicKittyMinimapReusesPixelsAcrossInteractions(t *testing.T) {
 	if !strings.Contains(frame(), "a=t") || len(r.imageFrame.Load().placements) == 0 {
 		t.Fatal("classic minimap did not return after enlarging the terminal")
 	}
-	m.toggleMinimap()
+	m.setMinimap(false, false)
 	frame()
 	if len(r.imageFrame.Load().placements) != 0 || m.minimapRaster != nil || !strings.Contains(output.String(), "a=d,d=i") {
 		t.Fatal("hiding the classic minimap left an image placement")

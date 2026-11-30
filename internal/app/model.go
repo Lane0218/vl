@@ -189,6 +189,7 @@ type Model struct {
 	outlineFocused          bool
 	resizingSidebar         bool
 	minimapEnabled          bool
+	minimapDots             bool
 	minimapDrag             *minimapDrag
 	minimapRaster           *minimapRaster
 	minimapPending          *minimapRaster
@@ -717,22 +718,16 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 	case markdownRemoteCacheMsg:
 		m.finishMarkdownRemoteCache(msg)
 	case tea.EnvMsg:
-		width := m.editorWidth()
 		m.imageEnvironment(msg)
-		m.resizeIfEditorWidthChanged(width)
 	case uv.KittyGraphicsEvent:
-		width := m.editorWidth()
 		m.imageCapability(msg)
-		m.resizeIfEditorWidthChanged(width)
 	case imageProbeTimeoutMsg:
 		m.kittyProbeDone = true
 	case uv.CellSizeEvent:
 		m.imagePan = nil
 		if msg.Width > 0 && msg.Height > 0 && msg.Width <= 256 && msg.Height <= 256 &&
 			(msg.Width != m.cellWidth || msg.Height != m.cellHeight) {
-			width := m.editorWidth()
 			m.cellWidth, m.cellHeight = msg.Width, msg.Height
-			m.resizeIfEditorWidthChanged(width)
 			for i := range m.tabs {
 				if im := m.tabs[i].image; im != nil {
 					im.rows = nil

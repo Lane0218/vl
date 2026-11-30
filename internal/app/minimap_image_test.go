@@ -19,11 +19,11 @@ func TestMinimapPixelUploadStaysStaticWhenScrolling(t *testing.T) {
 	m.SetTerminalSize(140, 24)
 	m.document().Edit(strings.Repeat("var value = 42\n", 150))
 	m.kittySupported = true
-	m.toggleMinimap()
+	m.setMinimap(false, false)
 	if output := imageUploadOutput(t, m); output != "" || m.minimapRaster != nil {
 		t.Fatal("disabled minimap prepared an image")
 	}
-	m.toggleMinimap()
+	m.setMinimap(true, false)
 	before := m.View().Content
 	if strings.ContainsRune(before, kitty.Placeholder) {
 		t.Fatal("minimap placed an image before encoding it")
@@ -60,7 +60,7 @@ func TestMinimapPixelUploadStaysStaticWhenScrolling(t *testing.T) {
 	if !strings.Contains(m.View().Content, "▎") {
 		t.Fatal("pixel minimap did not show its Git marker")
 	}
-	m.toggleMinimap()
+	m.setMinimap(false, false)
 	retirement := imageUploadOutput(t, m)
 	if m.minimapRaster != nil || !strings.Contains(retirement, fmt.Sprintf("i=%d", raster.id)) {
 		t.Fatal("hiding minimap did not retire pixel data")

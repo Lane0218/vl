@@ -98,9 +98,9 @@ func TestImageProtocolSelectsUnicodeAndClassicRendering(t *testing.T) {
 						m.Update(tc.env)
 					}
 					m.Update(imageProbeTimeoutMsg{})
-					if m.kittySupported != tc.want || (m.editorWidth() < m.mainWidth()) != (tc.graphics == "OK") {
-						t.Fatalf("envFirst=%v featureFirst=%v: graphics=%v, minimap width=%d, want support=%v",
-							envFirst, featureFirst, m.kittySupported, m.editorWidth(), tc.want)
+					if m.kittySupported != tc.want || m.minimapStyle().dots != (tc.graphics != "OK") {
+						t.Fatalf("envFirst=%v featureFirst=%v: placeholders=%v, minimap dots=%v, want placeholders=%v",
+							envFirst, featureFirst, m.kittySupported, m.minimapStyle().dots, tc.want)
 					}
 					upload := imageUploadOutput(t, m)
 					if !tc.want && (strings.Contains(upload, "U=1") || strings.ContainsRune(m.View().Content, kitty.Placeholder)) {

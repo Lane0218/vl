@@ -83,12 +83,18 @@ func (m *Model) prepareMinimapRaster() tea.Cmd {
 	if old := m.minimapRaster; old != nil && old.document == t.doc && old.key == key {
 		return nil
 	}
-	id := m.allocateImageID()
-	raster := &minimapRaster{key: key, document: t.doc, id: id}
+	raster := &minimapRaster{key: key, document: t.doc}
+	if !key.dots {
+		raster.id = m.allocateImageID()
+	}
 	m.minimapPending = raster
 	source, mapping := t.doc.Lines(), minimapSamples(t, key.projection)
 	return func() tea.Msg {
 		samples := minimapSources(source, mapping, key)
+		if key.dots {
+			rows, bounds := minimapDotRows(samples, key.minimapRasterStyle)
+			return minimapRasterResult{raster: raster, rows: rows, bounds: bounds}
+		}
 		pixels, bounds := rasterMinimap(samples, key.foreground, key.cellWidth, key.cellHeight)
 		defer releaseMinimapPixels(pixels)
 		var payload string
@@ -97,7 +103,7 @@ func (m *Model) prepareMinimapRaster() tea.Cmd {
 			crop := image.Rect(bounds.Min.X*key.cellWidth, bounds.Min.Y*key.cellHeight,
 				bounds.Max.X*key.cellWidth, bounds.Max.Y*key.cellHeight)
 			var err error
-			payload, placeholders, err = imagepreview.KittyPixelRows(id, bounds.Dx(), bounds.Dy(), pixels.SubImage(crop))
+			payload, placeholders, err = imagepreview.KittyPixelRows(raster.id, bounds.Dx(), bounds.Dy(), pixels.SubImage(crop))
 			if err != nil {
 				return minimapRasterResult{raster: raster}
 			}
@@ -164,8 +170,7 @@ func releaseMinimapPixels(pixels *image.NRGBA) {
 // Pixel bars follow the source columns, so adjacent characters of the same
 // color connect while spaces and the gaps between source rows remain clear.
 func rasterMinimap(samples []minimapSource, foreground string, width, height int) (*image.NRGBA, image.Rectangle) {
-	const sourceColumnsPerCell = 8
-	columns := (minimapWidth - 1) * sourceColumnsPerCell
+	columns := (minimapWidth - 1) * minimapSourceColumnsPerCell
 	pixels := minimapPixels((minimapWidth-1)*width, len(samples)*height/minimapSamplesPerRow)
 	var bounds image.Rectangle
 	colors := make(map[string]color.NRGBA)
@@ -188,8 +193,8 @@ func rasterMinimap(samples []minimapSource, foreground string, width, height int
 				tint.A = uint8(uint16(tint.A) * 154 / 255)
 				colors[fg] = tint
 			}
-			left := segment.start * width / sourceColumnsPerCell
-			right := segment.end * width / sourceColumnsPerCell
+			left := segment.start * width / minimapSourceColumnsPerCell
+			right := segment.end * width / minimapSourceColumnsPerCell
 			if left == right || tint.A == 0 {
 				continue
 			}

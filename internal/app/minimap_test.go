@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,16 +14,63 @@ import (
 	"github.com/foursmith/vl/internal/config"
 )
 
-func TestMinimapScrollsWithoutMovingSelection(t *testing.T) {
+func TestMinimapPickerSavesAndAppliesSelection(t *testing.T) {
 	m := tabWorkspace(t, 1)
+	t.Cleanup(m.Close)
 	m.openFile("file0.go")
 	m.SetTerminalSize(140, 24)
 	m.kittySupported = true
+	path := filepath.Join(t.TempDir(), "vl.config.json")
+	m.SetPreferencesStore(config.NewPreferencesStore(path))
+
+	for _, choice := range []struct {
+		label, savedStyle string
+		currentIndex      int
+		enabled           bool
+	}{
+		{label: "Dots", savedStyle: "dots", currentIndex: 0, enabled: true},
+		{label: "Off", savedStyle: "dots", currentIndex: 1},
+		{label: "Automatic", currentIndex: 2, enabled: true},
+	} {
+		drain(t, m, press(m, "ctrl+p"))
+		m.input.SetValue(">Minimap")
+		m.syncQuickPicker()
+		if rows := m.filteredActions(); len(rows) != 1 || rows[0].id != "minimap.select" {
+			t.Fatalf("expected one minimap command, got %#v", rows)
+		}
+		drain(t, m, m.selectPickerChoice())
+		if m.modal != "minimap" || len(m.palette) != 3 ||
+			m.pickerIndex != choice.currentIndex || m.palette[choice.currentIndex].key != "Current" {
+			t.Fatal("minimap picker did not select the current choice")
+		}
+		m.input.SetValue(choice.label)
+		drain(t, m, m.selectPickerChoice())
+		saved, err := config.LoadPreferences(path)
+		if err != nil || saved.Appearance.Minimap == nil || *saved.Appearance.Minimap != choice.enabled ||
+			saved.Appearance.MinimapStyle != choice.savedStyle {
+			t.Fatalf("saving %s gave appearance %+v, error %v", choice.label, saved.Appearance, err)
+		}
+		if m.modal != "" || m.minimapStyle().dots != (choice.savedStyle == "dots") ||
+			(m.editorWidth() < m.mainWidth()) != choice.enabled {
+			t.Fatalf("selecting %s did not apply the setting and close the picker", choice.label)
+		}
+	}
+}
+
+func TestMinimapScrollsWithoutMovingSelection(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.SetTerminalSize(140, 24)
 	d := m.document()
 	d.Edit(strings.Repeat("func sample() {\n\tprintln(\"中文\")\n}\n\n", 125))
 	d.SelectRange(1, 8)
 	tab := &m.tabs[m.activeTab]
 	tab.setEditorDisplayTop(0)
+	if upload := imageUploadOutput(t, m); upload != "" || m.minimapRaster == nil {
+		t.Fatal("dot minimap did not render without graphics")
+	}
+	raster := m.minimapRaster
 	x, y := m.mainX()+m.editorWidth(), m.contentRow()
 	if !m.minimapAt(x, y) {
 		t.Fatal("minimap is missing")
@@ -56,6 +104,9 @@ func TestMinimapScrollsWithoutMovingSelection(t *testing.T) {
 	if a, b := d.Selection(); a != 1 || b != 8 {
 		t.Fatalf("minimap changed selection to %d..%d", a, b)
 	}
+	if upload := imageUploadOutput(t, m); upload != "" || m.minimapRaster != raster {
+		t.Fatal("scrolling replaced the dot minimap")
+	}
 }
 
 func TestMinimapFitsBesideFindAndHonorsPreferences(t *testing.T) {
@@ -83,7 +134,7 @@ func TestMinimapFitsBesideFindAndHonorsPreferences(t *testing.T) {
 	if m.editorWidth() == m.mainWidth() {
 		t.Fatal("minimap did not return after resizing")
 	}
-	m.toggleMinimap()
+	m.setMinimap(false, false)
 	if prefs := m.Preferences(); prefs.Appearance.Minimap == nil || *prefs.Appearance.Minimap {
 		t.Fatal("minimap preference did not capture disabled state")
 	}
@@ -95,7 +146,7 @@ func TestMinimapFitsBesideFindAndHonorsPreferences(t *testing.T) {
 	if m.editorWidth() != m.mainWidth() {
 		t.Fatal("explicit preference did not hide the minimap")
 	}
-	m.toggleMinimap()
+	m.setMinimap(true, false)
 	if prefs := m.Preferences(); prefs.Appearance.Minimap == nil || !*prefs.Appearance.Minimap {
 		t.Fatal("minimap preference did not capture enabled state")
 	}
@@ -174,21 +225,46 @@ func TestMinimapViewportUsesAClippedRectangle(t *testing.T) {
 	}
 }
 
-func TestMinimapReservesSpaceOnlyWithKittyGraphics(t *testing.T) {
+func TestMinimapKeepsItsWidthWhenKittyGraphicsIsDetected(t *testing.T) {
 	m := tabWorkspace(t, 1)
 	defer m.Close()
 	m.openFile("file0.go")
 	m.SetTerminalSize(140, 24)
-	if m.editorWidth() != m.mainWidth() || m.prepareMinimapRaster() != nil {
-		t.Fatal("minimap reserved space before Kitty support was detected")
+	m.document().Edit("xxxx\n    xxxx\n        中文\n            é\n")
+	width := m.mainWidth() - minimapWidth
+	if m.editorWidth() != width || !m.minimapStyle().dots {
+		t.Fatal("minimap did not reserve space for dots before the Kitty reply")
+	}
+	if upload := imageUploadOutput(t, m); upload != "" || len(m.imageIDs) != 0 {
+		t.Fatal("dot minimap allocated or uploaded a Kitty image")
+	}
+	x := m.mainX() + width + 1
+	line := strings.Split(m.View().Content, "\n")[m.contentRow()]
+	if got := ansi.Strip(ansi.Cut(line, x, x+minimapWidth-1)); got != "⠑⢄       " || ansi.StringWidth(line) != m.width {
+		t.Fatalf("dot minimap content or width is incorrect: %q", got)
 	}
 	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyProbeID}, Payload: []byte("OK")})
-	if m.editorWidth() != m.mainWidth()-minimapWidth || m.prepareMinimapRaster() == nil {
+	if m.editorWidth() != width || m.minimapStyle().dots || m.kittySupported {
 		t.Fatal("minimap did not enable classic Kitty rendering")
 	}
+	if upload := imageUploadOutput(t, m); !strings.Contains(upload, "a=t") || strings.Contains(m.View().Content, "⠑⢄") {
+		t.Fatal("classic Kitty did not replace the dot minimap")
+	}
 	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyPlaceholderProbeID, VirtualPlacement: true}, Payload: []byte("OK")})
-	if m.editorWidth() != m.mainWidth()-minimapWidth {
-		t.Fatal("minimap did not reserve space after Kitty support was detected")
+	if m.editorWidth() != width || m.minimapStyle().dots || !m.kittySupported {
+		t.Fatal("minimap did not enable Kitty placeholder rendering")
+	}
+	if upload := imageUploadOutput(t, m); !strings.Contains(upload, "U=1") || !strings.ContainsRune(m.View().Content, kitty.Placeholder) {
+		t.Fatal("Kitty placeholders did not replace the classic placement")
+	}
+	m.SetPreferences(config.Preferences{Appearance: config.Appearance{MinimapStyle: "dots"}})
+	if output := imageUploadOutput(t, m); strings.Contains(output, "f=100") || !strings.Contains(m.View().Content, "⠑⢄") ||
+		m.Preferences().Appearance.MinimapStyle != "dots" || !m.imagePreviewSupported() {
+		t.Fatal("dot preference did not override Kitty for the minimap alone")
+	}
+	m.SetPreferences(config.Preferences{})
+	if upload := imageUploadOutput(t, m); !strings.Contains(upload, "U=1") || m.minimapStyle().dots {
+		t.Fatal("resetting the dot preference did not restore automatic rendering")
 	}
 }
 

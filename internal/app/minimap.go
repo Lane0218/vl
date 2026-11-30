@@ -13,9 +13,11 @@ import (
 )
 
 const (
-	minimapWidth         = 10
-	minimapMinMainWidth  = 76
-	minimapSamplesPerRow = 4
+	minimapWidth                = 10
+	minimapMinMainWidth         = 76
+	minimapSamplesPerRow        = 4
+	minimapSourceColumnsPerCell = 8
+	minimapStyleDots            = "dots"
 )
 
 type minimapDrag struct {
@@ -25,15 +27,9 @@ type minimapDrag struct {
 
 func (m *Model) editorWidth() int {
 	width := m.mainWidth()
-	if m.minimapEnabled && m.imagePreviewSupported() && !m.monochrome &&
+	if m.minimapEnabled && !m.monochrome &&
 		width >= minimapMinMainWidth && m.height >= 8 && m.editing() {
-		const maxPixels = 1 << 20
-		height := m.contentHeight()
-		cw, ch := m.cellWidth, m.cellHeight
-		if height <= 255 && cw > 0 && cw <= 128 && ch > 0 && ch <= 256 &&
-			(minimapWidth-1)*height*cw*ch <= maxPixels {
-			return width - minimapWidth
-		}
+		return width - minimapWidth
 	}
 	return width
 }
@@ -132,6 +128,7 @@ type minimapRasterKey struct {
 }
 
 type minimapRasterStyle struct {
+	dots                           bool
 	cellWidth, cellHeight          int
 	foreground, background, slider string
 }
@@ -149,7 +146,7 @@ func (m *Model) minimapRows() (lines []minimapRow, gutter []string, start, end i
 	raster, start, end := m.minimapViewport(t, projection)
 	gutter = m.minimapGutter(t, projection.minimapGeometry)
 	if raster != nil {
-		if !m.kittySupported {
+		if !raster.key.dots && !m.kittySupported {
 			return raster.classicRows(), gutter, start, end
 		}
 		return raster.rows, gutter, start, end
@@ -173,10 +170,17 @@ func (m *Model) minimapKey(t *tab, projection minimapProjection) minimapRasterKe
 }
 
 func (m *Model) minimapStyle() minimapRasterStyle {
-	return minimapRasterStyle{
-		cellWidth: m.cellWidth, cellHeight: m.cellHeight,
+	style := minimapRasterStyle{
+		dots:       true,
 		foreground: m.colors.Foreground, background: m.colors.MinimapBackground, slider: m.colors.MinimapSlider,
 	}
+	const maxPixels = 1 << 20
+	height, cw, ch := m.contentHeight(), m.cellWidth, m.cellHeight
+	if !m.minimapDots && m.imagePreviewSupported() && height <= 255 && cw > 0 && cw <= 128 && ch > 0 && ch <= 256 &&
+		(minimapWidth-1)*height*cw*ch <= maxPixels {
+		style.dots, style.cellWidth, style.cellHeight = false, cw, ch
+	}
+	return style
 }
 
 type minimapSource struct {
@@ -290,8 +294,34 @@ func (m *Model) dragMinimap(y int) {
 	t.setEditorDisplayTop(top)
 }
 
-func (m *Model) toggleMinimap() tea.Cmd {
-	m.minimapEnabled = !m.minimapEnabled
-	m.resize()
+func (m *Model) setMinimap(enabled, dots bool) tea.Cmd {
+	width := m.editorWidth()
+	m.minimapEnabled, m.minimapDots = enabled, dots
+	m.resizeIfEditorWidthChanged(width)
 	return m.savePreferences()
+}
+
+func (m *Model) openMinimapPicker() tea.Cmd {
+	m.palette = nil
+	current := 0
+	for i, choice := range []struct {
+		id, label     string
+		enabled, dots bool
+	}{
+		{id: "auto", label: m.tr("Automatic"), enabled: true},
+		{id: minimapStyleDots, label: m.tr("Dots"), enabled: true, dots: true},
+		{id: "off", label: m.tr("Off"), dots: m.minimapDots},
+	} {
+		key := ""
+		if m.minimapEnabled == choice.enabled && m.minimapDots == choice.dots {
+			key = m.tr("Current")
+			current = i
+		}
+		m.palette = append(m.palette, action{id: choice.id, label: choice.label, key: key, run: func() tea.Cmd {
+			return m.setMinimap(choice.enabled, choice.dots)
+		}})
+	}
+	m.prompt("minimap", m.tr("Minimap"), "")
+	m.selectPickerIndex(current)
+	return nil
 }
