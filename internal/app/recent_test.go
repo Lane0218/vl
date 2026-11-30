@@ -205,8 +205,22 @@ func TestFailedAndCurrentFolderKeepRepository(t *testing.T) {
 		t.Fatal("failed switch changed repository or stayed pending")
 	}
 	drain(t, m, m.openRepository(old.Root))
-	if m.nextRepository != nil || !strings.Contains(m.statusNotice(), "Already in this repository") {
+	if m.nextRepository != nil || !strings.Contains(m.statusNotice(), "Already in this workspace") {
 		t.Fatal("current repository restarted")
+	}
+}
+
+func TestRecentSwitchesFoldersWithinRepository(t *testing.T) {
+	m := explorerWorkspace(t)
+	defer m.Close()
+	target := filepath.Join(m.repo.Root, "cmd")
+	drain(t, m, m.openRepository(target))
+	next := m.nextRepository
+	if next == nil || !next.DiscoveryPending() || next.WorkspaceRoot() != target {
+		t.Fatalf("switch to folder within same repository: %+v", next)
+	}
+	if resolved := next.Discover(t.Context()); resolved.Root != m.repo.Root {
+		t.Fatalf("repository root: %q", resolved.Root)
 	}
 }
 

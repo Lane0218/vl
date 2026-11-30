@@ -44,7 +44,11 @@ func (m *Model) syncWatch() {
 	if m.watcher == nil {
 		return
 	}
-	config := watcher.Config{Directories: []string{m.repo.Root}}
+	root := m.repo.WorkspaceRoot()
+	config := watcher.Config{Directories: []string{root}}
+	if root != m.repo.Root {
+		config.Directories = append(config.Directories, m.repo.Root)
+	}
 	seen := map[string]bool{".": true, "": true}
 	for _, entry := range m.treeEntries {
 		// Watch compacted ancestors too so adding a sibling splits the row.
@@ -54,7 +58,7 @@ func (m *Model) syncWatch() {
 		}
 		for !seen[path] {
 			seen[path] = true
-			config.Directories = append(config.Directories, filepath.Join(m.repo.Root, path))
+			config.Directories = append(config.Directories, filepath.Join(root, path))
 			path = filepath.ToSlash(filepath.Dir(path))
 		}
 	}

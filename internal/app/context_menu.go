@@ -253,11 +253,11 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 			}
 			m.selected = -1
 		}
-		section, root := m.section, m.repo.Root
+		section := m.section
 		// Resolve the row again after refresh before running the action.
 		bind := func(run func() tea.Cmd) func() tea.Cmd {
 			return func() tea.Cmd {
-				if m.section == section && m.repo.Root == root {
+				if m.section == section {
 					if entry == nil {
 						m.selected = -1
 						return run()
@@ -349,6 +349,9 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 			}
 			path := entryPath(entry)
 			if path != "" {
+				if m.section == explorer {
+					path = filepath.Join(m.repo.WorkspaceRoot(), path)
+				}
 				if entry.isSidebarFile() && !m.gitUnavailable {
 					a := m.fileHistoryAction(path)
 					a.run = bind(a.run)
@@ -415,7 +418,7 @@ func (m *Model) copyPathActions(path string) []action {
 	if !filepath.IsAbs(absolute) {
 		absolute = filepath.Join(m.repo.Root, path)
 	}
-	relative, err := filepath.Rel(m.repo.Root, absolute)
+	relative, err := filepath.Rel(m.repo.WorkspaceRoot(), absolute)
 	if err != nil {
 		relative = path
 	}

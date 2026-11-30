@@ -48,7 +48,7 @@ func (m *Model) layoutBreadcrumb(path string, width int) breadcrumbLayout {
 		return breadcrumbLayout{}
 	}
 	if filepath.IsAbs(path) {
-		if relative, err := filepath.Rel(m.repo.Root, path); err == nil && filepath.IsLocal(relative) {
+		if relative, err := filepath.Rel(m.repo.WorkspaceRoot(), path); err == nil && filepath.IsLocal(relative) {
 			path = relative
 		}
 	}

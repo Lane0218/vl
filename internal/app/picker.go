@@ -193,7 +193,7 @@ func (m *Model) refreshFileList() tea.Cmd {
 	m.fileListCancel = cancel
 	m.fileListSeq++
 	m.fileListLoading = true
-	seq, root, includeIgnored := m.fileListSeq, m.repo.Root, m.fileListIncludeIgnored
+	seq, root, includeIgnored := m.fileListSeq, m.repo.WorkspaceRoot(), m.fileListIncludeIgnored
 	editorOnly := m.editorOnly
 	if editorOnly {
 		root = m.quickFileDir
@@ -234,7 +234,7 @@ func (m *Model) quickFilePath(path string) string {
 	if m.editorOnly {
 		return filepath.Join(m.quickFileDir, path)
 	}
-	return path
+	return filepath.Join(m.repo.WorkspaceRoot(), path)
 }
 
 func (m *Model) togglePickerIgnore() tea.Cmd {

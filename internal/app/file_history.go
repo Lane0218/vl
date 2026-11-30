@@ -36,7 +36,11 @@ func (m *Model) fileHistoryPath() string {
 	}
 	if m.sidebar {
 		if entry := m.sidebarEntry(); entry != nil && entry.isSidebarFile() {
-			return entryPath(entry)
+			path := entryPath(entry)
+			if m.section == explorer && path != "" {
+				return filepath.Join(m.repo.WorkspaceRoot(), path)
+			}
+			return path
 		}
 		return ""
 	}
@@ -74,6 +78,9 @@ func (m *Model) workspaceHistoryPath(path string) string {
 }
 
 func (m *Model) openFileHistory(path string) tea.Cmd {
+	if m.repo.DiscoveryPending() {
+		return nil
+	}
 	path = m.workspaceHistoryPath(path)
 	if path == "" {
 		m.notice = m.tr("Select a file in the workspace")

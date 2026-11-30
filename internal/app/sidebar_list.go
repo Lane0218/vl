@@ -62,7 +62,7 @@ func (m *Model) sidebarNavigationScope(selected int) string {
 	if entry := m.sidebarEntry(); entry != nil {
 		entryKey = entry.key
 	}
-	scope := fmt.Sprintf("sidebar:%d:%s:%d:%s", m.section, m.repo.Root, selected, entryKey)
+	scope := fmt.Sprintf("sidebar:%d:%d:%s", m.section, selected, entryKey)
 	if m.section == search {
 		scope += fmt.Sprintf(":%d", m.search.seq)
 	}

@@ -78,3 +78,28 @@ func TestOpenOrdinaryFolderWithoutGit(t *testing.T) {
 		t.Fatalf("Gitless folder status: %+v, %v", snapshot, err)
 	}
 }
+
+func TestOpenFolderWithUnrelatedHEAD(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "HEAD"), []byte("plain text"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(t.Context(), dir)
+	if err != nil || r.HasRepository() {
+		t.Fatalf("ordinary folder with HEAD: %+v, %v", r, err)
+	}
+}
+
+func TestOpenRejectsBareRepository(t *testing.T) {
+	if !Available() {
+		t.Skip("Git is unavailable")
+	}
+	dir := t.TempDir()
+	r := &Repository{Root: dir}
+	if _, err := r.Run(t.Context(), "init", "--bare"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(t.Context(), dir); err == nil {
+		t.Fatal("bare repository opened as an ordinary folder")
+	}
+}

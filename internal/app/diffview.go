@@ -54,6 +54,7 @@ type diffState struct {
 	contextFolds     []diffFold
 
 	waitingForSnapshot bool
+	afterDiscovery     func() tea.Cmd
 }
 
 func newDiffState() *diffState {
@@ -115,6 +116,7 @@ func (d *diffState) close() {
 	d.diffOpen = false
 	d.cancelLoad()
 	d.read = nil
+	d.afterDiscovery = nil
 	d.clearContent()
 }
 

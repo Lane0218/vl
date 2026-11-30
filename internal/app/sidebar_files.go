@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -105,7 +106,7 @@ func (m *Model) loadSidebarFile(entry item) (tea.Cmd, bool) {
 		return m.loadSearchResult()
 	}
 	if entry.file != "" {
-		return nil, m.openDocument(entry.file, true)
+		return nil, m.openDocument(filepath.Join(m.repo.WorkspaceRoot(), entry.file), true)
 	}
 	if entry.historyChange != nil {
 		return m.requestHistoryDiff(entry), true
@@ -131,7 +132,7 @@ func (m *Model) clickSidebarEntry() tea.Cmd {
 		m.lastClickKey = ""
 		return m.activateSidebarEntry(*entry, false)
 	}
-	key := fmt.Sprintf("sidebar:%d:%s:%s", m.section, m.repo.Root, entry.key)
+	key := fmt.Sprintf("sidebar:%d:%s", m.section, entry.key)
 	double := m.doubleClick(key)
 	return m.activateSidebarEntry(*entry, !double)
 }

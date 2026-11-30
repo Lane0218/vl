@@ -293,7 +293,10 @@ func (m *Matcher) Scan(ctx context.Context, root string, buffers map[string]stri
 }
 
 func changedSearchFiles(ctx context.Context, root string) (map[string]bool, error) {
-	repo := &gitservice.Repository{Root: root}
+	repo, err := gitservice.OpenWorkspace(ctx, root)
+	if err != nil {
+		return nil, err
+	}
 	changed := map[string]bool{}
 	repositories, err := repo.WorkspaceRepositories(ctx)
 	if err != nil {

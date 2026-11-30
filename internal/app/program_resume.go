@@ -20,7 +20,7 @@ func (r *Runtime) reportResume() tea.Cmd {
 	if r.resumeToken == "" {
 		return nil
 	}
-	root := r.current.repo.Root
+	root := r.current.repo.WorkspaceRoot()
 	if validResumePath(root) {
 		fields := "argv=" + base64.StdEncoding.EncodeToString([]byte("vl")) + "," +
 			base64.StdEncoding.EncodeToString([]byte(root))

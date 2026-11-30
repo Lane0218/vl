@@ -115,7 +115,7 @@ func (m *Model) replaceAllSearchResults() tea.Cmd {
 			line, col = e.doc.Position()
 		}
 		if err := e.doc.SaveWorkspaceEdit(e.text); err != nil {
-			path, relErr := filepath.Rel(m.repo.Root, e.doc.Path)
+			path, relErr := filepath.Rel(m.repo.WorkspaceRoot(), e.doc.Path)
 			if relErr != nil {
 				path = e.doc.Path
 			}

@@ -140,7 +140,7 @@ func (m *Model) scheduleSearch(delay time.Duration) tea.Cmd {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	s.cancel = cancel
-	seq, root := s.seq, m.repo.Root
+	seq, root := s.seq, m.repo.WorkspaceRoot()
 	buffers := map[string]string{}
 	for _, t := range m.tabs {
 		if t.doc != nil {

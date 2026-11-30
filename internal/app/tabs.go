@@ -227,7 +227,7 @@ func (m *Model) advanceClose() tea.Cmd {
 	for len(m.closeQueue) > 0 {
 		d := m.closeQueue[0]
 		if d.Dirty() {
-			path, err := filepath.Rel(m.repo.Root, d.Path)
+			path, err := filepath.Rel(m.repo.WorkspaceRoot(), d.Path)
 			if err != nil {
 				path = d.Path
 			}

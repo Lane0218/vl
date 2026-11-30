@@ -33,6 +33,12 @@ func (m *Model) repositoryEmptyState() repositoryEmptyState {
 			}
 			return repositoryEmptyState{title: "Git is not available", detail: detail}
 		}
+		if m.repo.DiscoveryPending() {
+			return repositoryEmptyState{title: "Loading repository…"}
+		}
+		if err := m.repo.DiscoveryError(); err != nil {
+			return repositoryEmptyState{title: "Could not open Git repository", detail: safe(err.Error())}
+		}
 		detail := "Track changes and browse commits in this folder."
 		if m.section == pullRequests {
 			detail = "Initialize this folder to start working with pull requests."

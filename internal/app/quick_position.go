@@ -49,7 +49,7 @@ func (m *Model) quickPositionActions(value string) ([]action, bool) {
 		if d == nil {
 			return []action{{label: m.tr("Current file"), disabled: m.tr("Open a text file first, then enter :line[:column]")}}, true
 		}
-		path, relErr := filepath.Rel(m.repo.Root, d.Path)
+		path, relErr := filepath.Rel(m.repo.WorkspaceRoot(), d.Path)
 		if relErr != nil {
 			path = d.Path
 		}

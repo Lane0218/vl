@@ -13,7 +13,23 @@ import (
 	"time"
 )
 
-type Repository struct{ Root string }
+type Repository struct {
+	Root           string
+	workspace      string
+	discoveryError error
+	discovering    bool
+}
+
+// WorkspaceRoot is the directory the user opened. Git paths are relative to Root.
+func (r *Repository) WorkspaceRoot() string {
+	if r.workspace != "" {
+		return r.workspace
+	}
+	return r.Root
+}
+
+func (r *Repository) DiscoveryError() error  { return r.discoveryError }
+func (r *Repository) DiscoveryPending() bool { return r.discovering }
 
 func Available() bool {
 	_, err := exec.LookPath("git")
@@ -23,6 +39,9 @@ func Available() bool {
 // HasRepository checks the workspace itself, including initialization performed
 // outside vl after an ordinary folder was opened, when Git is available.
 func (r *Repository) HasRepository() bool {
+	if r.discovering || r.discoveryError != nil {
+		return false
+	}
 	_, err := os.Lstat(filepath.Join(r.Root, ".git"))
 	return !os.IsNotExist(err) && Available()
 }
@@ -90,43 +109,111 @@ type Snapshot struct {
 
 // Open resolves repository paths to their root and accepts ordinary folders.
 func Open(ctx context.Context, path string) (*Repository, error) {
-	abs, err := filepath.Abs(path)
+	root, err := resolveFolder(path, true)
 	if err != nil {
 		return nil, err
+	}
+	return discoverRepository(ctx, root)
+}
+
+// OpenWorkspace validates the folder independently of Git discovery.
+func OpenWorkspace(ctx context.Context, path string) (*Repository, error) {
+	folder, err := PrepareWorkspace(path)
+	if err != nil {
+		return nil, err
+	}
+	repo := folder.Discover(ctx)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return repo, nil
+}
+
+// PrepareWorkspace validates the directory without consulting Git.
+func PrepareWorkspace(path string) (*Repository, error) {
+	root, err := resolveFolder(path, false)
+	if err != nil {
+		return nil, err
+	}
+	return &Repository{Root: root, discovering: true}, nil
+}
+
+// Discover returns the same workspace with its Git state resolved.
+func (r *Repository) Discover(ctx context.Context) *Repository {
+	root := r.WorkspaceRoot()
+	repo, err := discoverRepository(ctx, root)
+	if err != nil {
+		return &Repository{Root: root, discoveryError: err}
+	}
+	repo.workspace = root
+	return repo
+}
+
+func resolveFolder(path string, allowFile bool) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if !info.IsDir() {
+		if !allowFile {
+			return "", fmt.Errorf("%q is not a folder", path)
+		}
 		abs = filepath.Dir(abs)
 	}
-	abs, err = filepath.EvalSymlinks(abs)
-	if err != nil {
+	return filepath.EvalSymlinks(abs)
+}
+
+func discoverRepository(ctx context.Context, root string) (*Repository, error) {
+	r := &Repository{Root: root}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	r := &Repository{Root: abs}
-	out, err := r.Run(ctx, "rev-parse", "--show-toplevel")
-	if err == nil {
-		r.Root = strings.TrimSuffix(strings.TrimSuffix(out, "\n"), "\r")
+	discover, err := r.needsGitDiscovery(ctx)
+	if err == nil && !discover {
 		return r, nil
+	}
+	if err == nil {
+		var out string
+		out, err = r.Run(ctx, "rev-parse", "--show-toplevel")
+		if err == nil {
+			r.Root = filepath.Clean(strings.TrimSuffix(strings.TrimSuffix(out, "\n"), "\r"))
+			return r, nil
+		}
 	}
 	if errors.Is(err, exec.ErrNotFound) {
 		return r, nil
 	}
-	if strings.Contains(err.Error(), "fatal: not a git repository (or any") {
-		// A Git marker means discovery failed on a damaged repository.
-		// Preserve that error instead of treating it as an ordinary folder.
-		for dir := abs; ; dir = filepath.Dir(dir) {
-			if _, markerErr := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(markerErr) {
-				break
+	return nil, fmt.Errorf("open workspace: %w", err)
+}
+
+func (r *Repository) needsGitDiscovery(ctx context.Context) (bool, error) {
+	if _, explicit := os.LookupEnv("GIT_DIR"); explicit {
+		return true, nil
+	}
+	for dir := r.Root; ; dir = filepath.Dir(dir) {
+		// Git validates .git directories and gitfiles, including broken markers.
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
+			return err == nil, err
+		}
+		// Bare repositories have HEAD at their root. Ask Git to validate it
+		// so an unrelated file named HEAD does not affect the workspace.
+		if _, err := os.Lstat(filepath.Join(dir, "HEAD")); err == nil {
+			_, err := r.Run(ctx, "rev-parse", "--resolve-git-dir", dir)
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 128 {
+				return err == nil, err
 			}
-			if filepath.Dir(dir) == dir {
-				return r, nil
-			}
+		} else if !os.IsNotExist(err) {
+			return false, err
+		}
+		if filepath.Dir(dir) == dir {
+			return false, nil
 		}
 	}
-	return nil, fmt.Errorf("open workspace: %w", err)
 }
 
 func (r *Repository) Run(ctx context.Context, args ...string) (string, error) {

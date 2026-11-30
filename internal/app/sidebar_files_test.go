@@ -27,7 +27,7 @@ func TestSearchFileOperatorsDoNotMutateDisk(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			m.explorerYankRoot, m.explorerYankPath = m.repo.Root, "file0.go"
+			m.explorerYankPath = "file0.go"
 			for _, key := range []string{"y", "y", "p"} {
 				press(m, key)
 			}

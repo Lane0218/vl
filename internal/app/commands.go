@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -106,21 +107,28 @@ func (m *Model) actions() []action {
 		reason := m.tr("This folder is not a Git repository")
 		if m.gitUnavailable {
 			reason = m.tr("Git is not available")
+		} else if m.repo.DiscoveryPending() {
+			reason = m.tr("Loading repository…")
 		}
 		for i := range actions {
 			if strings.HasPrefix(actions[i].id, "git.") || actions[i].id == "github.open" {
 				actions[i].disabled = reason
 			}
 		}
-		if !m.gitUnavailable {
+		if m.canInitializeRepository() {
 			actions = append(actions, action{id: "git.init", label: m.tr("Git: Initialize Repository"), run: m.initializeRepository})
 		}
 	}
 	return append(editorActions, actions...)
 }
 
+func (m *Model) canInitializeRepository() bool {
+	return !m.editorOnly && m.snapshot.NoRepository && !m.gitUnavailable &&
+		!m.repo.DiscoveryPending() && m.repo.DiscoveryError() == nil
+}
+
 func (m *Model) initializeRepository() tea.Cmd {
-	if m.editorOnly || m.gitUnavailable || !m.snapshot.NoRepository {
+	if !m.canInitializeRepository() {
 		return nil
 	}
 	if m.repo.HasRepository() {
@@ -676,7 +684,7 @@ func (m *Model) editSelected() tea.Cmd {
 		return nil
 	}
 	if entry.file != "" {
-		return m.openFile(entry.file)
+		return m.openFile(filepath.Join(m.repo.WorkspaceRoot(), entry.file))
 	}
 	if entry.change != nil {
 		if entry.change.Gitlink {
@@ -688,6 +696,9 @@ func (m *Model) editSelected() tea.Cmd {
 	return nil
 }
 func (m *Model) editDiff() tea.Cmd {
+	if m.repo.DiscoveryPending() || m.repo.DiscoveryError() != nil {
+		return nil
+	}
 	if m.diffPR.Number != 0 {
 		m.notice = m.tr("PR diffs are read-only")
 		return nil

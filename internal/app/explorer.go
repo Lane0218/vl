@@ -27,6 +27,9 @@ type treeIgnoredMsg struct {
 const explorerRootKey = "."
 
 func (m *Model) openFileInExplorer(path string) tea.Cmd {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(m.repo.WorkspaceRoot(), path)
+	}
 	if !m.openDocument(path, false) {
 		return nil
 	}
@@ -53,7 +56,7 @@ func (m *Model) openChangedFileInExplorer(c gitservice.Change, staged bool) tea.
 	if !m.openDocument(c.Path, false) {
 		return nil
 	}
-	reveal := m.revealDocument(c.Path)
+	reveal := m.revealDocument(filepath.Join(m.repo.Root, c.Path))
 	d := m.document()
 	if d == nil {
 		return reveal
@@ -99,6 +102,13 @@ func (m *Model) revealDocument(path string) tea.Cmd {
 	if m.editorOnly {
 		return nil
 	}
+	if filepath.IsAbs(path) {
+		relative, err := filepath.Rel(m.repo.WorkspaceRoot(), path)
+		if err != nil || !filepath.IsLocal(relative) {
+			return nil
+		}
+		path = filepath.ToSlash(relative)
+	}
 	m.section = explorer
 	m.sidebarVisible = true
 	delete(m.sidebarCollapsed, explorerRootKey)
@@ -116,28 +126,44 @@ func (m *Model) refreshTree() tea.Cmd {
 	seq := m.treeSeq
 	expanded := maps.Clone(m.expanded)
 	uncompressed := maps.Clone(m.uncompressed)
+	ctx, root := m.ctx, m.repo.WorkspaceRoot()
 	return func() tea.Msg {
-		entries, err := files.ReadTree(m.ctx, m.repo.Root, expanded, uncompressed)
+		entries, err := files.ReadTree(ctx, root, expanded, uncompressed)
 		return treeMsg{seq: seq, entries: entries, err: err}
 	}
 }
 
 func (m *Model) refreshTreeIgnored(seq int) tea.Cmd {
-	if len(m.treeEntries) == 0 {
+	repo, ctx := m.repo, m.ctx
+	if len(m.treeEntries) == 0 || repo.DiscoveryPending() {
+		return nil
+	}
+	prefix, err := filepath.Rel(repo.Root, repo.WorkspaceRoot())
+	if err != nil || !filepath.IsLocal(prefix) {
 		return nil
 	}
 	paths := make([]string, len(m.treeEntries))
 	for i, entry := range m.treeEntries {
-		paths[i] = entry.Path
+		paths[i] = filepath.ToSlash(filepath.Join(prefix, entry.Path))
 	}
 	return func() tea.Msg {
-		ignored, err := m.repo.Ignored(m.ctx, paths)
+		ignored, err := repo.Ignored(ctx, paths)
+		if prefix != "." && len(ignored) != 0 {
+			scoped := make(map[string]bool, len(ignored))
+			prefix := filepath.ToSlash(prefix) + "/"
+			for path := range ignored {
+				scoped[strings.TrimPrefix(path, prefix)] = true
+			}
+			ignored = scoped
+		}
 		return treeIgnoredMsg{seq, ignored, err}
 	}
 }
 
 func (m *Model) explorerItems() []item {
 	root := m.repositoryHeader("", explorerRootKey)
+	workspace := m.repo.WorkspaceRoot()
+	root.label = filepath.Base(workspace)
 	if m.sidebarCollapsed[root.key] {
 		return []item{root}
 	}
@@ -148,13 +174,21 @@ func (m *Model) explorerItems() []item {
 	directoryStaged := make(map[string]bool)
 	for i := range m.snapshot.Changes {
 		change := &m.snapshot.Changes[i]
+		path := change.Path
+		if workspace != m.repo.Root {
+			relative, err := filepath.Rel(workspace, filepath.Join(m.repo.Root, path))
+			if err != nil || !filepath.IsLocal(relative) {
+				continue
+			}
+			path = filepath.ToSlash(relative)
+		}
 		status := changeStatus(change, change.Worktree == ' ')
-		statuses[change.Path] = status
-		staged[change.Path] = change.Worktree == ' '
-		for parent := filepath.ToSlash(filepath.Dir(change.Path)); parent != "."; parent = filepath.ToSlash(filepath.Dir(parent)) {
+		statuses[path] = status
+		staged[path] = change.Worktree == ' '
+		for parent := filepath.ToSlash(filepath.Dir(path)); parent != "."; parent = filepath.ToSlash(filepath.Dir(parent)) {
 			if statusPriority(status) > statusPriority(directories[parent]) {
 				directories[parent] = status
-				directoryStaged[parent] = staged[change.Path]
+				directoryStaged[parent] = staged[path]
 			}
 		}
 	}
@@ -225,7 +259,7 @@ func (m *Model) newEntry(directory bool) tea.Cmd {
 }
 
 func (m *Model) createEntry(path string, directory bool) tea.Cmd {
-	if err := files.Create(m.repo.Root, path, directory); err != nil {
+	if err := files.Create(m.repo.WorkspaceRoot(), path, directory); err != nil {
 		m.notice = m.tr(err.Error())
 		return nil
 	}
@@ -233,7 +267,7 @@ func (m *Model) createEntry(path string, directory bool) tea.Cmd {
 		m.expanded[parent] = true
 	}
 	if !directory {
-		m.openFile(path)
+		m.openFile(filepath.Join(m.repo.WorkspaceRoot(), path))
 	}
 	return m.refresh()
 }
@@ -250,7 +284,7 @@ func (m *Model) selectedEntryPath() string {
 }
 
 func (m *Model) deletePathDirty(path string) bool {
-	absolute := filepath.Join(m.repo.Root, path)
+	absolute := filepath.Join(m.repo.WorkspaceRoot(), path)
 	for _, tab := range m.tabs {
 		if tab.doc != nil && tab.doc.Dirty() && (tab.doc.Path == absolute || strings.HasPrefix(tab.doc.Path, absolute+string(filepath.Separator))) {
 			return true
@@ -272,7 +306,7 @@ func (m *Model) deleteSelectedEntry() tea.Cmd {
 		m.notice = m.tr("Save or close unsaved changes in this path first")
 		return nil
 	}
-	root := m.repo.Root
+	root := m.repo.WorkspaceRoot()
 	operation := "Delete file"
 	title := m.tr("Delete file %s?", path)
 	detail := m.tr("This permanently deletes the file from disk. Uncommitted content cannot be recovered by Git.")
@@ -282,7 +316,7 @@ func (m *Model) deleteSelectedEntry() tea.Cmd {
 		detail = m.tr("This permanently deletes the folder and all its contents from disk. Uncommitted content cannot be recovered by Git.")
 	}
 	cmd := m.ask(title, m.tr("Delete"), func() tea.Cmd {
-		if m.repo.Root != root || m.busy || m.deletePathDirty(path) {
+		if m.busy || m.deletePathDirty(path) {
 			m.notice = m.tr("Path state changed; try again")
 			return nil
 		}
@@ -304,13 +338,13 @@ func (m *Model) yankEntry() tea.Cmd {
 		m.notice = m.tr("Save or close unsaved changes in this path first")
 		return nil
 	}
-	m.explorerYankRoot, m.explorerYankPath = m.repo.Root, path
+	m.explorerYankPath = path
 	m.showStatusFeedback(m.tr("Copied %s", path))
 	return nil
 }
 
 func (m *Model) pasteEntryPrompt() tea.Cmd {
-	if m.explorerYankPath == "" || m.explorerYankRoot != m.repo.Root {
+	if m.explorerYankPath == "" {
 		m.notice = m.tr("Copy an entry in this workspace with yy first")
 		return nil
 	}
@@ -325,8 +359,8 @@ func (m *Model) pasteEntryPrompt() tea.Cmd {
 }
 
 func (m *Model) pasteEntry(destination string) tea.Cmd {
-	root, source := m.explorerYankRoot, m.explorerYankPath
-	if root != m.repo.Root || source == "" || m.deletePathDirty(source) {
+	root, source := m.repo.WorkspaceRoot(), m.explorerYankPath
+	if source == "" || m.deletePathDirty(source) {
 		m.notice = m.tr("Path state changed; try again")
 		return nil
 	}

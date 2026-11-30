@@ -44,9 +44,8 @@ func (m *Model) openRepository(path string) tea.Cmd {
 		return nil
 	}
 	m.openingRepository = true
-	ctx := m.ctx
 	return func() tea.Msg {
-		repo, err := gitservice.Open(ctx, path)
+		repo, err := gitservice.PrepareWorkspace(path)
 		return repositoryOpenedMsg{repo: repo, err: err}
 	}
 }
@@ -57,12 +56,12 @@ func (m *Model) finishOpenRepository(msg repositoryOpenedMsg) tea.Cmd {
 		m.notice = m.tr("Failed to open folder: %s", m.tr(msg.err.Error()))
 		return nil
 	}
-	// Discovery can finish after the user starts editing or opens another dialog.
+	// The folder check can finish after the user starts editing or opens a dialog.
 	if m.repositorySwitchBlocked() {
 		return nil
 	}
-	if msg.repo.Root == m.repo.Root {
-		m.showStatusFeedback(m.tr("Already in this repository"))
+	if msg.repo.WorkspaceRoot() == m.repo.WorkspaceRoot() {
+		m.showStatusFeedback(m.tr("Already in this workspace"))
 		return nil
 	}
 	if m.hasDirtyTabs() {

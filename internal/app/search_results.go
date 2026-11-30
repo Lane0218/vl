@@ -50,7 +50,7 @@ func (m *Model) searchResultRow(index, w int, r searchRow) string {
 	end := max(0, w-2)
 	var text string
 	if r.match < 0 {
-		rel, _ := filepath.Rel(m.repo.Root, f.Path)
+		rel, _ := filepath.Rel(m.repo.WorkspaceRoot(), f.Path)
 		parent := filepath.ToSlash(filepath.Dir(rel))
 		if parent == "." {
 			parent = ""

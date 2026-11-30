@@ -167,7 +167,7 @@ func (m *Model) statusHints() []string {
 			if entry != nil && entry.file != "" {
 				path := entry.file
 				if !filepath.IsAbs(path) {
-					path = filepath.Join(m.repo.Root, path)
+					path = filepath.Join(m.repo.WorkspaceRoot(), path)
 				}
 				if m.tabs[m.activeTab].path() == path {
 					hints = append(hints, sidebarKeys.Open.Help().Key+" "+m.tr("Keep Preview"))
@@ -283,7 +283,7 @@ func (m *Model) statusLayout() []statusSegment {
 		}
 	} else if !m.snapshot.NoRepository {
 		left = m.gitStatusSegments()
-	} else if m.gitUnavailable {
+	} else if !m.canInitializeRepository() {
 		left = nil
 	}
 	doc, vim := m.statusEditor()

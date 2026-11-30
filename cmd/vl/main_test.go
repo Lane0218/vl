@@ -8,7 +8,29 @@ import (
 	"testing"
 
 	"github.com/foursmith/vl/internal/config"
+	"github.com/foursmith/vl/internal/git"
 )
+
+func TestWorkspaceOpensWhenGitDiscoveryFails(t *testing.T) {
+	if !git.Available() {
+		t.Skip("Git is unavailable")
+	}
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("invalid gitfile"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	m, repo, editorOnly, err := startupModel(t.Context(), root, false)
+	if err != nil || editorOnly || m == nil {
+		t.Fatalf("open folder with damaged Git metadata: %v", err)
+	}
+	defer m.Close()
+	if !repo.DiscoveryPending() || repo.HasRepository() {
+		t.Fatal("opening the folder must not consult Git")
+	}
+	if resolved := repo.Discover(t.Context()); resolved.DiscoveryError() == nil || resolved.HasRepository() {
+		t.Fatal("expected the Git error to be retained separately")
+	}
+}
 
 func TestLoadWorkspacePreservesSavedGitDiffsWithoutGit(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
@@ -25,8 +47,11 @@ func TestLoadWorkspacePreservesSavedGitDiffsWithoutGit(t *testing.T) {
 	if err := config.SaveSession(path, config.Session{Tabs: []config.SessionTab{{Kind: "diff", Path: "file.txt"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if writable := loadWorkspace(m, repo); writable != "" {
-		t.Fatalf("saved Git diff would be overwritten at %q", writable)
+	if writable := loadWorkspace(m, repo); writable != path {
+		t.Fatalf("session path: %q, want %q", writable, path)
+	}
+	if session := m.Session(); len(session.Tabs) != 1 || session.Tabs[0].Kind != "diff" {
+		t.Fatalf("saved Git diff was lost: %+v", session)
 	}
 }
 

@@ -198,7 +198,7 @@ func runSession(path string, icons bool, displayLanguage string, selectedTheme *
 		return "", err
 	}
 	if repo != nil {
-		return repo.Root, nil
+		return repo.WorkspaceRoot(), nil
 	}
 	// Drop the original CLI position so the next session restores the saved cursor.
 	file, _, _, err := startupLocation(path)
@@ -233,34 +233,23 @@ func startupPath(args []string) (string, error) {
 	return path, nil
 }
 
-// Preserve unreadable sessions and sessions with Git diff tabs that cannot be
-// restored in the current process.
+// Preserve unreadable sessions.
 func loadWorkspace(m *app.Model, repo *git.Repository) string {
-	path, err := config.SessionPath(repo.Root)
-	preserveSession := false
+	root := repo.WorkspaceRoot()
+	path, err := config.SessionPath(root)
 	if err == nil {
 		var session config.Session
 		session, err = config.LoadSession(path)
 		if err == nil {
 			m.SetSession(session)
-			if !git.Available() {
-				for _, tab := range session.Tabs {
-					if tab.Kind == "diff" {
-						preserveSession = true
-						break
-					}
-				}
-			}
 		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Load workspace tabs:", err)
+		path = ""
 	}
-	if recentErr := config.RememberFolder(repo.Root); recentErr != nil {
+	if recentErr := config.RememberFolder(root); recentErr != nil {
 		fmt.Fprintln(os.Stderr, "Save recent folders:", recentErr)
-	}
-	if err != nil || preserveSession {
-		return ""
 	}
 	return path
 }
@@ -319,7 +308,7 @@ func startupModel(ctx context.Context, path string, icons bool) (*app.Model, *gi
 		}
 		return m, nil, true, err
 	}
-	repo, err := git.Open(ctx, path)
+	repo, err := git.PrepareWorkspace(path)
 	if err != nil {
 		return nil, nil, false, err
 	}

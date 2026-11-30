@@ -84,7 +84,7 @@ func (m *Model) restoreSession() tea.Cmd {
 	previews := map[int]bool{}
 	prReaders := make(map[config.SessionPullRequest]func() (restoredPullRequest, error))
 	for i, saved := range session.Tabs {
-		if saved.Path == "" || m.gitUnavailable && saved.Kind == "diff" {
+		if saved.Path == "" {
 			continue
 		}
 		var index int
@@ -100,57 +100,53 @@ func (m *Model) restoreSession() tea.Cmd {
 			}
 		case "diff":
 			// Deleted files still have valid diffs; only the owning repository must exist.
-			if _, err := os.Stat(filepath.Join(m.repo.Root, saved.Repository)); err != nil {
-				continue
+			if !m.repo.DiscoveryPending() && !m.gitUnavailable && m.repo.DiscoveryError() == nil {
+				if _, err := os.Stat(filepath.Join(m.repo.Root, saved.Repository)); err != nil {
+					continue
+				}
 			}
 			c := gitservice.Change{Path: saved.Path, Repository: saved.Repository, Original: saved.Original, Index: ' ', Worktree: ' '}
 			target := diffTarget{path: c.Path, repository: c.Repository, commit: saved.Commit, staged: saved.Staged}
-			if saved.Commit != "" {
-				target.change = &c
-				commands = append(commands, m.requestDiff(target, func(ctx context.Context) (string, error) {
-					return m.repo.CommitFileDiff(ctx, saved.Commit, c)
-				}))
-			} else {
-				d := m.openDiffTab(target)
-				d.diffOriginal = saved.Original
+			d := m.openDiffTab(target)
+			d.diffOriginal = saved.Original
+			commands = append(commands, m.loadAfterRepositoryDiscovery(d, func() tea.Cmd {
+				if saved.Commit != "" {
+					repo := m.repo
+					d.read = func(ctx context.Context) (string, error) { return repo.CommitFileDiff(ctx, saved.Commit, c) }
+					return m.loadDiff(d, true)
+				}
 				if m.loading {
 					// Reserve the tab's place without guessing the current Git status.
 					d.waitingForSnapshot, d.diffLoading = true, true
-				} else {
-					commands = append(commands, m.loadRestoredWorktreeDiff(d))
+					return nil
 				}
-			}
+				return m.loadRestoredWorktreeDiff(d)
+			}))
 			index = m.activeTab
 		case "pr-diff":
 			if saved.PullRequest == nil || saved.PullRequest.Number <= 0 || saved.PullRequest.URL == "" {
 				continue
 			}
 			source := *saved.PullRequest
-			read := prReaders[source]
-			if read == nil {
-				repo, workspaceContext := m.repo, m.ctx
-				// All tabs for this PR share one read of the workspace's cache.
-				read = sync.OnceValues(func() (restoredPullRequest, error) {
-					files, version, err := readPullRequestFiles(workspaceContext, repo, source.URL, source.Version)
-					if err != nil {
-						return restoredPullRequest{}, err
-					}
-					patches := make(map[string]string, len(files))
-					for _, file := range files {
-						patches[file.Path] = file.Raw
-					}
-					return restoredPullRequest{version: version, patches: patches}, nil
-				})
-				prReaders[source] = read
-			}
 			target := diffTarget{path: saved.Path, pr: gitservice.PullRequest{Number: source.Number, URL: source.URL}, prVersion: source.Version}
 			tab := m.openDiffTab(target)
-			commands = append(commands, m.loadVersionedDiff(tab, true, func(ctx context.Context) (string, string, error) {
-				if err := ctx.Err(); err != nil {
-					return "", "", err
+			commands = append(commands, m.loadAfterRepositoryDiscovery(tab, func() tea.Cmd {
+				// All tabs for this PR share one read of the workspace's cache.
+				read := prReaders[source]
+				if read == nil {
+					read = restoredPullRequestReader(m.ctx, m.repo, source)
+					prReaders[source] = read
 				}
-				data, err := read()
-				return strings.Clone(data.patches[saved.Path]), data.version, err
+				return m.loadVersionedDiff(tab, true, func(ctx context.Context) (string, string, error) {
+					if err := ctx.Err(); err != nil {
+						return "", "", err
+					}
+					data, err := read()
+					if err != nil {
+						return "", "", err
+					}
+					return strings.Clone(data.patches[saved.Path]), data.version, nil
+				})
 			}))
 			index = m.activeTab
 		default:
@@ -182,6 +178,47 @@ func (m *Model) restoreSession() tea.Cmd {
 	}
 	if m.section == search {
 		m.focusSearch(m.search.focus)
+	}
+	return tea.Batch(commands...)
+}
+
+func restoredPullRequestReader(ctx context.Context, repo *gitservice.Repository, source config.SessionPullRequest) func() (restoredPullRequest, error) {
+	return sync.OnceValues(func() (restoredPullRequest, error) {
+		files, version, err := readPullRequestFiles(ctx, repo, source.URL, source.Version)
+		if err != nil {
+			return restoredPullRequest{}, err
+		}
+		patches := make(map[string]string, len(files))
+		for _, file := range files {
+			patches[file.Path] = file.Raw
+		}
+		return restoredPullRequest{version: version, patches: patches}, nil
+	})
+}
+
+func (m *Model) loadAfterRepositoryDiscovery(d *diffState, load func() tea.Cmd) tea.Cmd {
+	if m.repo.DiscoveryPending() {
+		d.diffLoading = true
+		d.afterDiscovery = load
+		return nil
+	}
+	if m.repo.DiscoveryError() != nil || m.gitUnavailable && d.diffPR.Number == 0 {
+		return nil
+	}
+	return load()
+}
+
+func (m *Model) loadDeferredGitTabs() tea.Cmd {
+	var commands []tea.Cmd
+	for _, tab := range m.tabs {
+		d := tab.diff
+		if d == nil || d.afterDiscovery == nil {
+			continue
+		}
+		load := d.afterDiscovery
+		d.afterDiscovery = nil
+		d.diffLoading = false
+		commands = append(commands, m.loadAfterRepositoryDiscovery(d, load))
 	}
 	return tea.Batch(commands...)
 }

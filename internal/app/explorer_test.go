@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/foursmith/vl/internal/config"
 	"github.com/foursmith/vl/internal/files"
 	gitservice "github.com/foursmith/vl/internal/git"
 )
@@ -79,6 +80,91 @@ func TestExplorerWorkspaceRoot(t *testing.T) {
 	drain(t, m, m.revealDocument("cmd/main.go"))
 	if !m.folderExpanded(root) || m.current() == nil || m.current().file != "cmd/main.go" {
 		t.Fatalf("revealed file: %+v", m.current())
+	}
+}
+
+func TestExplorerUsesOpenedFolderWithinRepository(t *testing.T) {
+	parent := explorerWorkspace(t)
+	defer parent.Close()
+	root := filepath.Join(parent.repo.Root, "cmd")
+	if err := os.WriteFile(filepath.Join(parent.repo.Root, ".gitignore"), []byte("cmd/ignored.go\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ignored.go"), []byte("package main\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := gitservice.OpenWorkspace(t.Context(), root)
+	if err != nil || repo.Root != parent.repo.Root || repo.WorkspaceRoot() != root {
+		t.Fatalf("workspace roots: %+v, %v", repo, err)
+	}
+	m := New(t.Context(), repo, false)
+	defer m.Close()
+	drain(t, m, m.refresh())
+	if len(m.items) != 3 || m.items[0].label != "cmd" ||
+		m.items[1].file != "ignored.go" || !m.items[1].ignored ||
+		m.items[2].file != "main.go" || m.items[2].status != 'U' {
+		t.Fatalf("workspace tree: %+v", m.items)
+	}
+	for _, path := range m.snapshot.Files {
+		if path != "main.go" && path != "ignored.go" {
+			t.Fatalf("Go to File escaped the workspace: %s", path)
+		}
+	}
+	m.search.options.ChangedOnly = true
+	m.search.query.SetValue("package main")
+	drain(t, m, m.runSearch())
+	if len(m.search.result.Files) != 1 || m.search.result.Files[0].Path != filepath.Join(root, "main.go") {
+		t.Fatalf("changed file search: %+v", m.search.result)
+	}
+	drain(t, m, m.openFileInExplorer(m.quickFilePath("main.go")))
+	if m.document() == nil || m.document().Path != filepath.Join(root, "main.go") ||
+		m.current() == nil || m.current().file != "main.go" {
+		t.Fatal("Go to File did not open and reveal the workspace file")
+	}
+	drain(t, m, m.createEntry("created.go", false))
+	if _, err := os.Stat(filepath.Join(root, "created.go")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkspaceFilesAreUsableDuringGitDiscovery(t *testing.T) {
+	parent := explorerWorkspace(t)
+	defer parent.Close()
+	root := filepath.Join(parent.repo.Root, "cmd")
+	file := filepath.Join(root, "main.go")
+	pending, err := gitservice.PrepareWorkspace(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(t.Context(), pending, false)
+	defer m.Close()
+	m.SetSession(config.Session{Active: 0, Tabs: []config.SessionTab{
+		{Kind: "file", Path: file},
+		{Kind: "diff", Path: "cmd/main.go"},
+	}})
+	drain(t, m, m.restoreSession())
+	drain(t, m, m.refresh())
+	doc := m.document()
+	if doc == nil || doc.Path != file || len(m.items) != 2 || m.items[1].file != "main.go" {
+		t.Fatal("workspace files did not load before Git")
+	}
+	if len(m.tabs) != 2 || m.tabs[1].diff.afterDiscovery == nil {
+		t.Fatal("saved Git diff did not wait for discovery")
+	}
+	doc.Insert("// saved before Git discovery\n")
+	drain(t, m, m.save())
+	if data, err := os.ReadFile(file); err != nil || !strings.Contains(string(data), "saved before Git discovery") {
+		t.Fatalf("save during discovery: %q, %v", data, err)
+	}
+	doc.Insert("// unsaved edit\n")
+	resolved := pending.Discover(t.Context())
+	_, cmd := m.Update(repositoryDiscoveredMsg{repo: resolved, hasRepository: true})
+	drain(t, m, cmd)
+	if m.document() != doc || !doc.Dirty() || m.repo.Root != parent.repo.Root {
+		t.Fatal("attaching Git displaced the active file or its edits")
+	}
+	if d := m.tabs[1].diff; d.afterDiscovery != nil || d.diffLoading || d.patch.Raw == "" {
+		t.Fatal("saved diff did not load after Git discovery")
 	}
 }
 

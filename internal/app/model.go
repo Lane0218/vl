@@ -95,6 +95,11 @@ type snapshotMsg struct {
 	snapshot gitservice.Snapshot
 	err      error
 }
+type repositoryDiscoveredMsg struct {
+	repo           *gitservice.Repository
+	hasRepository  bool
+	gitUnavailable bool
+}
 type fileListMsg struct {
 	seq   int
 	paths []string
@@ -121,26 +126,26 @@ type statusFeedbackExpiredMsg struct{ feedback *statusFeedback }
 type tickMsg time.Time
 
 type Model struct {
-	workbenchKeymap                    *workbenchKeymap
-	findWidget                         findWidgetState
-	navigationState                    navigationState
-	leaderTarget                       string
-	leaderPrefix                       key.Binding
-	vimLeader                          string
-	explorerYankRoot, explorerYankPath string
-	flash                              *flashState
-	pathCompletion                     *pathCompletion
-	vimRegister                        editor.VimRegisterValue
-	vimDisabled                        bool
-	flashRevision                      uint64
-	displayLanguage                    i18n.Language
-	kittySupported, kittyProbeDone     bool
-	cellWidth, cellHeight              int
-	imageIDs                           map[int]bool
-	imageRetired                       []int
-	imagePan                           *imagePan
-	imageRaster                        *imageRasterRequest
-	imageUse                           uint64
+	workbenchKeymap                *workbenchKeymap
+	findWidget                     findWidgetState
+	navigationState                navigationState
+	leaderTarget                   string
+	leaderPrefix                   key.Binding
+	vimLeader                      string
+	explorerYankPath               string
+	flash                          *flashState
+	pathCompletion                 *pathCompletion
+	vimRegister                    editor.VimRegisterValue
+	vimDisabled                    bool
+	flashRevision                  uint64
+	displayLanguage                i18n.Language
+	kittySupported, kittyProbeDone bool
+	cellWidth, cellHeight          int
+	imageIDs                       map[int]bool
+	imageRetired                   []int
+	imagePan                       *imagePan
+	imageRaster                    *imageRasterRequest
+	imageUse                       uint64
 
 	colors                  theme.Palette
 	monochrome              bool
@@ -287,9 +292,9 @@ func newModel(ctx context.Context, repo *gitservice.Repository, nerd, editorOnly
 	dark, light := theme.Builtin(theme.DefaultDarkID), theme.Builtin(theme.DefaultLightID)
 	m := &Model{displayLanguage: i18n.English, cellWidth: 8, cellHeight: 16, colors: dark.Palette(), colorTheme: dark, darkTheme: dark, lightTheme: light, ctx: ctx, cancel: cancel, repo: repo, width: 120, height: 36, nerd: nerd, editorOnly: editorOnly, sidebar: !editorOnly, sidebarVisible: !editorOnly, split: true, diffState: newDiffState(), input: input, activeTab: -1, notice: "Loading repository…"}
 	m.statusBarStyle = statusBarStandard
-	m.gitUnavailable = !editorOnly && !gitservice.Available()
+	m.gitUnavailable = !editorOnly && !repo.DiscoveryPending() && !gitservice.Available()
 	m.snapshot.NoRepository = editorOnly || !repo.HasRepository()
-	if editorOnly {
+	if editorOnly || repo.DiscoveryPending() {
 		m.notice = ""
 	}
 	m.search = newSearch()
@@ -325,6 +330,19 @@ func (m *Model) Init() tea.Cmd {
 	if !m.editorOnly {
 		m.autoFetch.next = time.Now()
 		commands = append(commands, m.refresh())
+		if repo := m.repo; repo.DiscoveryPending() {
+			ctx := m.ctx
+			commands = append(commands, func() tea.Msg {
+				resolved := repo.Discover(ctx)
+				if ctx.Err() != nil {
+					return nil
+				}
+				hasRepository := resolved.HasRepository()
+				return repositoryDiscoveredMsg{
+					repo: resolved, hasRepository: hasRepository, gitUnavailable: !hasRepository && !gitservice.Available(),
+				}
+			})
+		}
 		if m.pendingSession != nil && len(m.pendingSession.Tabs) > 0 {
 			commands = append(commands, func() tea.Msg { return restoreSessionMsg{} })
 		}
@@ -352,21 +370,22 @@ func (m *Model) refreshRepository(includeFiles bool) tea.Cmd {
 	if m.editorOnly {
 		return nil
 	}
-	if m.refreshCancel != nil {
-		m.refreshCancel()
-	}
-	ctx, cancel := context.WithCancel(m.ctx)
-	m.refreshCancel = cancel
-	m.refreshSeq++
-	seq := m.refreshSeq
-	m.loading = true
+	var commands []tea.Cmd
 	repo := m.repo
-	commands := []tea.Cmd{
-		func() tea.Msg {
+	if !repo.DiscoveryPending() {
+		if m.refreshCancel != nil {
+			m.refreshCancel()
+		}
+		ctx, cancel := context.WithCancel(m.ctx)
+		m.refreshCancel = cancel
+		m.refreshSeq++
+		seq := m.refreshSeq
+		m.loading = true
+		commands = append(commands, func() tea.Msg {
 			defer cancel()
 			snapshot, err := repo.StatusSnapshot(ctx)
 			return snapshotMsg{seq, snapshot, err}
-		},
+		})
 	}
 	if includeFiles {
 		commands = append(commands, m.refreshFileList())
@@ -839,6 +858,13 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		}
 	case restoreSessionMsg:
 		return m, m.restoreSession()
+	case repositoryDiscoveredMsg:
+		m.repo = msg.repo
+		m.gitUnavailable = msg.gitUnavailable
+		m.snapshot.NoRepository = !msg.hasRepository
+		m.rebuildItems()
+		m.syncWatch()
+		return m, tea.Batch(m.refreshRepository(false), m.loadDeferredGitTabs())
 	case treeMsg:
 		if msg.seq != m.treeSeq {
 			return m, nil

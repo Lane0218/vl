@@ -21,9 +21,19 @@ func (r *Repository) listWorkspaceFiles(ctx context.Context) ([]string, error) {
 // WorkspaceRepositories discovers nested worktrees for Git-scoped operations.
 func (r *Repository) WorkspaceRepositories(ctx context.Context) ([]*Repository, error) {
 	var repositories []*Repository
-	err := r.walkWorkspace(ctx, r, ".", workspaceWalk{repository: func(repo *Repository) {
+	walk := workspaceWalk{repository: func(repo *Repository) {
 		repositories = append(repositories, repo)
-	}})
+	}}
+	if r.WorkspaceRoot() != r.Root && r.HasRepository() {
+		walk.repository(r)
+		local, err := filepath.Rel(r.Root, r.WorkspaceRoot())
+		if err != nil || !filepath.IsLocal(local) {
+			return repositories, ctx.Err()
+		}
+		err = r.walkRepositoryFiles(ctx, r, ".", local, nil, walk)
+		return repositories, err
+	}
+	err := r.walkWorkspace(ctx, r, ".", walk)
 	return repositories, err
 }
 
