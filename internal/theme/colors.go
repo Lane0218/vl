@@ -56,7 +56,8 @@ func (t *Theme) makePalette() Palette {
 	p.Background = get("editor.background", "#000000")
 	p.Foreground = t.Color("editor.foreground")
 	p.MinimapBackground = get("minimap.background", p.Background)
-	p.MinimapSlider = opaque(cmp.Or(t.Color("minimapSlider.background"), WithOpacity(p.Foreground, .16)), p.MinimapBackground)
+	p.MinimapSlider = opaque(cmp.Or(t.Color("minimapSlider.background"),
+		WithOpacity(t.Color("scrollbarSlider.background"), .5), "#79797933"), p.MinimapBackground)
 	p.Panel = get("sideBar.background", p.Background)
 	p.SideForeground = t.colorOr("sideBar.foreground", t.Color("foreground"))
 	p.Muted = t.Color("descriptionForeground")

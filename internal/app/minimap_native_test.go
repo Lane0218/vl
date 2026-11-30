@@ -138,7 +138,7 @@ func TestClassicKittyMinimapPreservesViewportAndGitGutter(t *testing.T) {
 	tab.editorDiff.marks, tab.editorDiff.marked, tab.editorDiff.lineCount = marks, tab.doc, len(tab.doc.Lines())
 	lines := strings.Split(m.View().Content, "\n")
 	x, firstRow := m.mainX()+m.editorWidth(), m.contentRow()
-	for y := firstRow; y <= firstRow+3; y++ {
+	for y := firstRow; y <= firstRow+5; y++ {
 		text := ansi.Cut(lines[y], x, x+minimapWidth)
 		cells := uv.NewStyledString(text).Lines(ansi.GraphemeWidth)[0]
 		if len(cells) != minimapWidth {
@@ -146,7 +146,7 @@ func TestClassicKittyMinimapPreservesViewportAndGitGutter(t *testing.T) {
 		}
 		for i, cell := range cells {
 			want := lipgloss.Color(m.colors.MinimapBackground)
-			if y < firstRow+3 && i >= 2 && i <= 4 {
+			if y < firstRow+5 && i >= 3 && i <= 7 {
 				want = lipgloss.Color(m.colors.MinimapSlider)
 			}
 			if !sameColor(cell.Style.Bg, want) {

@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"strings"
 	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -38,19 +39,20 @@ func minimapImageRows(style minimapRasterStyle, bounds image.Rectangle, height i
 	shaded := uv.Style{Bg: lipgloss.Color(style.slider)}
 	background, slider := base.Diff(&uv.Style{}), shaded.Diff(&uv.Style{})
 	const reset = "\x1b[0m"
-	blank := background + strings.Repeat(" ", minimapWidth-1) + reset
-	prefix := background + strings.Repeat(" ", bounds.Min.X)
+	left, right := bounds.Min.X, bounds.Max.X
+	if bounds.Empty() {
+		left, right = 0, style.columns
+	}
+	prefix := background + strings.Repeat(" ", left)
 	suffix := ""
-	if n := minimapWidth - 1 - bounds.Max.X; n > 0 {
+	if n := style.columns - right; n > 0 {
 		suffix = background + strings.Repeat(" ", n) + reset
 	}
 	rows := make([]minimapRow, height)
+	blank := strings.Repeat(" ", right-left) + reset
 	for y := range rows {
-		rows[y] = minimapRow{normal: blank, active: blank}
-	}
-	content := strings.Repeat(" ", bounds.Dx()) + reset
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		if placeholders != nil {
+		content := blank
+		if placeholders != nil && y >= bounds.Min.Y && y < bounds.Max.Y {
 			content = placeholders[y-bounds.Min.Y]
 		}
 		rows[y] = minimapRow{normal: prefix + content + suffix, active: prefix + slider + content + suffix}
@@ -65,8 +67,24 @@ type minimapRasterResult struct {
 	bounds  image.Rectangle
 }
 
+type minimapRefresh struct {
+	text     string
+	deadline time.Time
+	queued   bool
+}
+
+type minimapRefreshMsg struct{ refresh *minimapRefresh }
+
+func (r *minimapRaster) fits(doc *editor.Document, key minimapRasterKey) bool {
+	projection := key.projection
+	return r != nil && r.document == doc && r.key.minimapRasterStyle == key.minimapRasterStyle &&
+		r.key.projection.layout.height == projection.layout.height &&
+		(r.key.projection.text != projection.text || r.key.projection.minimapGeometry == projection.minimapGeometry)
+}
+
 func (m *Model) prepareMinimapRaster() tea.Cmd {
 	if m.editorWidth() == m.mainWidth() {
+		m.minimapRefresh = nil
 		// A resize can hide the minimap without changing its raster geometry.
 		// Keep the current document's pixels ready for the first wider frame.
 		doc := m.document()
@@ -88,10 +106,39 @@ func (m *Model) prepareMinimapRaster() tea.Cmd {
 		return nil
 	}
 	t := &m.tabs[m.activeTab]
-	key := m.minimapKey(t, m.minimapProjection(t))
-	if old := m.minimapRaster; old != nil && old.document == t.doc && old.key == key {
+	key := m.minimapKey(t)
+	old := m.minimapRaster
+	if old != nil && old.document == t.doc && old.key == key {
+		m.minimapRefresh = nil
 		return nil
 	}
+	if old.fits(t.doc, key) && old.key.projection.text != key.projection.text &&
+		t.doc.Dirty() && (key.syntax == nil || key.syntax.request.projection != key.projection) {
+		refresh := m.minimapRefresh
+		if refresh == nil {
+			refresh = &minimapRefresh{}
+			m.minimapRefresh = refresh
+		}
+		if refresh.text != key.projection.text || refresh.deadline.IsZero() {
+			// When syntax is available, give the color pass a chance to
+			// finish so one encode serves both the edit and its colors.
+			delay := 100 * time.Millisecond
+			if t.highlighter != nil {
+				delay = 250 * time.Millisecond
+			}
+			refresh.text, refresh.deadline = key.projection.text, time.Now().Add(delay)
+		}
+		if wait := time.Until(refresh.deadline); wait > 0 {
+			if refresh.queued {
+				return nil
+			}
+			refresh.queued = true
+			return delayedMessage(m.ctx, wait, func(time.Time) tea.Msg {
+				return minimapRefreshMsg{refresh}
+			})
+		}
+	}
+	m.minimapRefresh = nil
 	raster := &minimapRaster{key: key, document: t.doc}
 	if !key.dots {
 		raster.id = m.allocateImageID()
@@ -104,7 +151,7 @@ func (m *Model) prepareMinimapRaster() tea.Cmd {
 			rows, bounds := minimapDotRows(samples, key.minimapRasterStyle)
 			return minimapRasterResult{raster: raster, rows: rows, bounds: bounds}
 		}
-		pixels, bounds := rasterMinimap(samples, key.foreground, key.cellWidth, key.cellHeight)
+		pixels, bounds := rasterMinimap(samples, key.minimapRasterStyle, key.projection.layout.height)
 		defer releaseMinimapPixels(pixels)
 		var payload string
 		var placeholders []string
@@ -144,7 +191,7 @@ func (m *Model) finishMinimapRaster(result minimapRasterResult) {
 		return
 	}
 	t := &m.tabs[m.activeTab]
-	if raster.key != m.minimapKey(t, m.minimapProjection(t)) {
+	if raster.key != m.minimapKey(t) {
 		delete(m.imageIDs, raster.id)
 		return
 	}
@@ -176,39 +223,49 @@ func releaseMinimapPixels(pixels *image.NRGBA) {
 	}
 }
 
+func (style minimapRasterStyle) pixelScale(rows, samples int) (width, height, columns int) {
+	scale := min(3, max(1, rows*style.cellHeight/(3*max(1, samples))))
+	// Cap horizontal zoom separately so larger blocks show more columns
+	// within the same panel and edits do not cause the editor to reflow.
+	width, height = min(scale, 2), 2*scale
+	columns = min(minimapMaxPixelColumns, style.columns*style.cellWidth) / width
+	return width, height, columns
+}
+
 // Pixel bars follow the source columns, so adjacent characters of the same
 // color connect while spaces and the gaps between source rows remain clear.
-func rasterMinimap(samples []minimapSource, foreground string, width, height int) (*image.NRGBA, image.Rectangle) {
-	columns := (minimapWidth - 1) * minimapSourceColumnsPerCell
-	pixels := minimapPixels((minimapWidth-1)*width, len(samples)*height/minimapSamplesPerRow)
+func rasterMinimap(samples []minimapSource, style minimapRasterStyle, rows int) (*image.NRGBA, image.Rectangle) {
+	width, height := style.cellWidth, style.cellHeight
+	pixelWidth := style.columns * width
+	pixelHeight := rows * height
+	pixels := minimapPixels(pixelWidth, pixelHeight)
+	blockWidth, blockHeight, columns := style.pixelScale(rows, len(samples))
 	var bounds image.Rectangle
 	colors := make(map[string]color.NRGBA)
 	for sample, source := range samples {
-		top := sample * height / minimapSamplesPerRow
-		bottom := (sample + 1) * height / minimapSamplesPerRow
+		top := int(int64(sample) * int64(pixelHeight) / int64(len(samples)))
+		bottom := int(int64(sample+1) * int64(pixelHeight) / int64(len(samples)))
 		if top == bottom {
 			continue
 		}
-		thickness := max(1, (bottom-top)*3/5)
+		thickness := min(blockHeight, max(1, (bottom-top)*2/3))
 		top += (bottom - top - thickness) / 2
 		for segment := range source.inkRanges(columns) {
 			fg := segment.color
 			if fg == "" {
-				fg = foreground
+				fg = style.foreground
 			}
 			tint, found := colors[fg]
 			if !found {
 				tint = color.NRGBAModel.Convert(lipgloss.Color(fg)).(color.NRGBA)
-				tint.A = uint8(uint16(tint.A) * 154 / 255)
+				tint.A /= 2
 				colors[fg] = tint
 			}
-			left := segment.start * width / minimapSourceColumnsPerCell
-			right := segment.end * width / minimapSourceColumnsPerCell
-			if left == right || tint.A == 0 {
+			left, right := segment.start*blockWidth, segment.end*blockWidth
+			if tint.A == 0 {
 				continue
 			}
-			y := sample / minimapSamplesPerRow
-			bounds = bounds.Union(image.Rect(left/width, y, (right-1)/width+1, y+1))
+			bounds = bounds.Union(image.Rect(left/width, top/height, (right-1)/width+1, (top+thickness-1)/height+1))
 			for y := top; y < top+thickness; y++ {
 				for x := left; x < right; x++ {
 					pixels.SetNRGBA(x, y, tint)

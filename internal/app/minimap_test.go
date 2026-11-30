@@ -92,7 +92,14 @@ func TestMinimapScrollsWithoutMovingSelection(t *testing.T) {
 	if top := tab.editorDisplayTop(); top <= 0 || top >= m.editorMaxTop(tab) {
 		t.Fatalf("drag did not scroll to an intermediate position: %d", top)
 	}
-	release(m.bodyHeight())
+	layout := m.minimapLayout(tab)
+	size, travel := layout.thumb()
+	last := y + size + travel - 1
+	drag(last)
+	if top := tab.editorDisplayTop(); top != layout.maxTop {
+		t.Fatalf("dragging inside the last minimap row stopped at %d, want %d", top, layout.maxTop)
+	}
+	release(last)
 	if tab.editorDisplayTop() != m.editorMaxTop(tab) || m.minimapDrag != nil {
 		t.Fatal("drag did not reach the end or release the thumb")
 	}
@@ -167,9 +174,10 @@ func TestMinimapColorsCodeOutsideViewport(t *testing.T) {
 	if tab.minimap.syntax == nil {
 		t.Fatal("minimap syntax was never produced")
 	}
-	projection := m.minimapProjection(tab)
-	samples := minimapSources(d.Lines(), minimapSamples(tab, projection), m.minimapKey(tab, projection))
-	pixels, _ := rasterMinimap(samples, m.colors.Foreground, m.cellWidth, m.cellHeight)
+	key := m.minimapKey(tab)
+	projection := key.projection
+	samples := minimapSources(d.Lines(), minimapSamples(tab, projection), key)
+	pixels, _ := rasterMinimap(samples, m.minimapStyle(), projection.layout.height)
 	colors := make(map[color.NRGBA]bool)
 	for sample, line := range projection.sampleRows(tab) {
 		if _, visible := tab.spans[line]; visible || d.Lines()[line] == "" {
@@ -178,7 +186,8 @@ func TestMinimapColorsCodeOutsideViewport(t *testing.T) {
 		if len(tab.minimap.syntax.spans[line]) == 0 {
 			t.Fatal("minimap syntax omitted an offscreen sampled row")
 		}
-		for y := sample * m.cellHeight / minimapSamplesPerRow; y < (sample+1)*m.cellHeight/minimapSamplesPerRow; y++ {
+		height := pixels.Bounds().Dy()
+		for y := sample * height / len(samples); y < (sample+1)*height/len(samples); y++ {
 			for x := range pixels.Bounds().Dx() {
 				if c := pixels.NRGBAAt(x, y); c.A != 0 {
 					colors[c] = true
@@ -201,13 +210,12 @@ func TestMinimapViewportUsesAClippedRectangle(t *testing.T) {
 	m.ensureEditor()
 	m.kittySupported = true
 	imageUploadOutput(t, m)
-
-	lines := strings.Split(m.View().Content, "\n")
 	x := m.mainX() + m.editorWidth()
+	lines := strings.Split(m.View().Content, "\n")
 	bg := lipgloss.Color(m.colors.MinimapBackground)
 	slider := lipgloss.Color(m.colors.MinimapSlider)
 	firstRow := m.contentRow()
-	for y := firstRow; y <= firstRow+3; y++ {
+	for y := firstRow; y <= firstRow+5; y++ {
 		text := ansi.Cut(lines[y], x, x+minimapWidth)
 		cells := uv.NewStyledString(text).Lines(ansi.GraphemeWidth)[0]
 		if len(cells) != minimapWidth || cells[0].Content != " " {
@@ -215,7 +223,7 @@ func TestMinimapViewportUsesAClippedRectangle(t *testing.T) {
 		}
 		for i, cell := range cells {
 			want := bg
-			if y < firstRow+3 && i >= 2 && i <= 4 {
+			if y < firstRow+5 && i >= 3 && i <= 7 {
 				want = slider
 			}
 			if !sameColor(cell.Style.Bg, want) {
@@ -239,15 +247,18 @@ func TestMinimapKeepsItsWidthWhenKittyGraphicsIsDetected(t *testing.T) {
 		t.Fatal("dot minimap allocated or uploaded a Kitty image")
 	}
 	x := m.mainX() + width + 1
-	line := strings.Split(m.View().Content, "\n")[m.contentRow()]
-	if got := ansi.Strip(ansi.Cut(line, x, x+minimapWidth-1)); got != "⠑⢄       " || ansi.StringWidth(line) != m.width {
-		t.Fatalf("dot minimap content or width is incorrect: %q", got)
+	lines := strings.Split(m.View().Content, "\n")
+	for y, want := range []string{"⢂        ", " ⢂       "} {
+		line := lines[m.contentRow()+y]
+		if got := ansi.Strip(ansi.Cut(line, x, x+minimapWidth-1)); got != want || ansi.StringWidth(line) != m.width {
+			t.Fatalf("dot minimap content or width is incorrect: %q, want %q", got, want)
+		}
 	}
 	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyProbeID}, Payload: []byte("OK")})
 	if m.editorWidth() != width || m.minimapStyle().dots || m.kittySupported {
 		t.Fatal("minimap did not enable classic Kitty rendering")
 	}
-	if upload := imageUploadOutput(t, m); !strings.Contains(upload, "a=t") || strings.Contains(m.View().Content, "⠑⢄") {
+	if upload := imageUploadOutput(t, m); !strings.Contains(upload, "a=t") || strings.ContainsRune(m.View().Content, '⢂') {
 		t.Fatal("classic Kitty did not replace the dot minimap")
 	}
 	m.Update(uv.KittyGraphicsEvent{Options: kitty.Options{ID: kittyPlaceholderProbeID, VirtualPlacement: true}, Payload: []byte("OK")})
@@ -258,7 +269,7 @@ func TestMinimapKeepsItsWidthWhenKittyGraphicsIsDetected(t *testing.T) {
 		t.Fatal("Kitty placeholders did not replace the classic placement")
 	}
 	m.SetPreferences(config.Preferences{Appearance: config.Appearance{MinimapStyle: "dots"}})
-	if output := imageUploadOutput(t, m); strings.Contains(output, "f=100") || !strings.Contains(m.View().Content, "⠑⢄") ||
+	if output := imageUploadOutput(t, m); strings.Contains(output, "f=100") || !strings.ContainsRune(m.View().Content, '⢂') ||
 		m.Preferences().Appearance.MinimapStyle != "dots" || !m.imagePreviewSupported() {
 		t.Fatal("dot preference did not override Kitty for the minimap alone")
 	}
@@ -268,27 +279,168 @@ func TestMinimapKeepsItsWidthWhenKittyGraphicsIsDetected(t *testing.T) {
 	}
 }
 
+func TestMinimapDotsShadeSparseAndDenseInk(t *testing.T) {
+	samples := make([]minimapSource, minimapSamplesPerRow)
+	samples[0].text = "x       xxxx"
+	for _, colors := range []struct {
+		foreground, background, slider string
+		dark                           bool
+	}{
+		{"#FFFFFF", "#000000", "#222222", true},
+		{"#000000", "#FFFFFF", "#DDDDDD", false},
+	} {
+		style := minimapRasterStyle{dots: true, columns: 2, foreground: colors.foreground, background: colors.background, slider: colors.slider}
+		rows, _ := minimapDotRows(samples, style)
+		for _, rendered := range []string{rows[0].normal, rows[0].active} {
+			cells := uv.NewStyledString(rendered).Lines(ansi.GraphemeWidth)[0]
+			if len(cells) != 2 || cells[0].Content != "⠁" || cells[1].Content != "⠁" {
+				t.Fatalf("dot shading changed the shape or width: %q", plain(rendered))
+			}
+			sparse, _, _, _ := cells[0].Style.Fg.RGBA()
+			dense, _, _, _ := cells[1].Style.Fg.RGBA()
+			if sparse == dense || (sparse < dense) != colors.dark {
+				t.Fatalf("sparse ink isn't lighter on %s: sparse=%d, dense=%d", colors.background, sparse, dense)
+			}
+		}
+	}
+}
+
 func TestMinimapViewportKeepsItsHeightWhenScrolling(t *testing.T) {
 	for _, tc := range []struct {
-		rows, first, last, wantHeight int
+		rows, wantHeight int
 	}{
-		{1464, 0, 40, 1},
-		{500, 3, 36, 3},
-		{500, 10, 12, 2},
-		{20, 0, 40, 5},
+		{20_000, 1},
+		{1464, 1},
+		{500, 3},
+		{20, 10},
 	} {
 		const height = 40
 		maxTop := max(0, tc.rows-1-height/2)
-		extent := max(height*minimapSamplesPerRow, maxTop+height, tc.rows)
+		extent := max(2*height, maxTop+height, tc.rows)
 		layout := minimapLayout{height: height, extent: extent, rows: tc.rows, maxTop: maxTop}
-		previous := tc.first
+		previous := 0
 		for top := 0; top <= maxTop; top++ {
-			start, end := layout.viewport(top, tc.first, tc.last)
-			if start < previous || end > tc.last || end-start != tc.wantHeight {
-				t.Fatalf("%d lines at %d: viewport %d..%d after %d, want height %d within %d..%d",
-					tc.rows, top, start, end, previous, tc.wantHeight, tc.first, tc.last)
+			start, end := layout.viewport(top)
+			if start < previous || end > height || end-start != tc.wantHeight {
+				t.Fatalf("%d lines at %d: viewport %d..%d after %d, want height %d",
+					tc.rows, top, start, end, previous, tc.wantHeight)
 			}
 			previous = start
+		}
+		if maxTop > 0 {
+			_, end := layout.viewport(maxTop)
+			last := (tc.rows*height + extent - 1) / extent
+			if end != last {
+				t.Fatalf("%d lines: viewport ends at %d when fully scrolled, want %d", tc.rows, end, last)
+			}
+		}
+	}
+}
+
+func TestMinimapSamplesRepeatedCodeInLongFiles(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.SetTerminalSize(140, 24)
+	tab := &m.tabs[m.activeTab]
+	const count = 88
+	const stride = 256
+	tab.doc.Edit(strings.Repeat(strings.Repeat(" \n", stride/2)+"\tvalue++\n"+
+		strings.Repeat(" other++\n", stride/2-1), count))
+	layout := minimapLayout{height: count / minimapSamplesPerRow, rows: count * stride, extent: count * stride}
+	projection := minimapProjection{minimapGeometry: minimapGeometry{layout: layout}, samples: count, columns: 72}
+	samples := minimapSamples(tab, projection)
+	for i, sample := range samples {
+		if sample.index != i || sample.line/stride != i || sample.line%stride < stride/2 {
+			t.Fatalf("sample %d selected row %d", sample.index, sample.line)
+		}
+	}
+	if len(samples) != count {
+		t.Fatalf("sampled %d intervals, want %d", len(samples), count)
+	}
+}
+
+func TestPixelMinimapScalesAcrossFileLengths(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.SetTerminalSize(140, 24)
+	m.kittySupported = true
+	tab := &m.tabs[m.activeTab]
+	height := m.contentHeight()
+	for _, tc := range []struct{ lines, wantSamples int }{
+		{height, 2 * height},
+		{height * 5, height*5 + height/2},
+		{20_000, height * m.cellHeight},
+	} {
+		tab.doc.Edit(strings.Repeat("value++\n", tc.lines-1) + "return")
+		m.minimapDots = false
+		pixels := m.minimapKey(tab).projection
+		if pixels.samples != tc.wantSamples {
+			t.Fatalf("%d lines: samples = %d, want %d", tc.lines, pixels.samples, tc.wantSamples)
+		}
+		m.minimapDots = true
+		dots := m.minimapKey(tab).projection
+		if dots.minimapGeometry != pixels.minimapGeometry || dots.samples != height*minimapSamplesPerRow {
+			t.Fatalf("%d lines: dot projection changed viewport mapping or density", tc.lines)
+		}
+	}
+}
+
+func TestMinimapFitsPixelWidthAtLargeCellSizes(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.SetTerminalSize(140, 24)
+	m.kittySupported = true
+	m.document().Edit(strings.Repeat("x", 130))
+	m.Update(uv.CellSizeEvent{Width: 23, Height: 40})
+	style := m.minimapStyle()
+	if style.columns != 6 || m.editorWidth() != m.mainWidth()-7 {
+		t.Fatalf("minimap column budget = %d, editor width = %d", style.columns, m.editorWidth())
+	}
+	pixels, _ := rasterMinimap([]minimapSource{{text: m.document().Text}}, style, 1)
+	defer releaseMinimapPixels(pixels)
+	if pixels.NRGBAAt(119, 19).A == 0 || pixels.NRGBAAt(120, 19).A != 0 {
+		t.Fatal("minimap did not stop at 120 source columns")
+	}
+	for _, dots := range []bool{false, true} {
+		m.minimapDots = dots
+		imageUploadOutput(t, m)
+		for _, line := range strings.Split(m.View().Content, "\n") {
+			if ansi.StringWidth(line) != m.width {
+				t.Fatalf("minimap changed frame width with dots=%v", dots)
+			}
+		}
+	}
+}
+
+func TestMinimapViewportShowsOutsideCodeInk(t *testing.T) {
+	for _, dots := range []bool{false, true} {
+		m := tabWorkspace(t, 1)
+		t.Cleanup(m.Close)
+		m.openFile("file0.go")
+		m.SetTerminalSize(140, 24)
+		m.kittySupported, m.minimapDots = true, dots
+		tab := &m.tabs[m.activeTab]
+		tab.doc.Edit(strings.Repeat("\n", 8000) + strings.Repeat("\tvalue++\n", 1000) + strings.Repeat("\n", 8000))
+		tab.doc.SetPosition(0, 0)
+		m.ensureEditor()
+		imageUploadOutput(t, m)
+		raster := m.minimapRaster
+		if raster == nil || raster.bounds.Empty() || raster.key.dots != dots {
+			t.Fatalf("missing minimap ink for dots=%v", dots)
+		}
+		for _, top := range []int{0, m.editorMaxTop(tab)} {
+			tab.setEditorDisplayTop(top)
+			rows, _, start, end := m.minimapRows()
+			if end-start != 1 || (start >= raster.bounds.Min.Y && start < raster.bounds.Max.Y) ||
+				rows[start].normal == rows[start].active {
+				t.Fatalf("dots=%v at %d: missing viewport outside code at %d..%d", dots, top, start, end)
+			}
+			if upload := imageUploadOutput(t, m); upload != "" || m.minimapRaster != raster {
+				t.Fatalf("dots=%v at %d: scrolling replaced minimap", dots, top)
+			}
 		}
 	}
 }

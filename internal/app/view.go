@@ -299,9 +299,12 @@ func (m *Model) composeBody(frame *frameCache, key hoverRenderKey) []string {
 		tabDivider = row(glyph, 1, color, m.colors.Panel)
 	}
 	mapRows, mapGutter, mapTop, mapEnd := m.minimapRows()
-	var emptyMinimap string
+	var emptyMinimap minimapRow
 	if len(mapGutter) != 0 && len(mapRows) == 0 {
-		emptyMinimap = row("", minimapWidth-1, m.colors.Foreground, m.colors.MinimapBackground)
+		emptyMinimap = minimapRow{
+			normal: row("", m.minimapColumns(), m.colors.Foreground, m.colors.MinimapBackground),
+			active: row("", m.minimapColumns(), m.colors.Foreground, m.colors.MinimapSlider),
+		}
 	}
 	find := m.fileFindLines()
 	findOffset := m.fileFindX() - m.mainX()
@@ -331,12 +334,13 @@ func (m *Model) composeBody(frame *frameCache, key hoverRenderKey) []string {
 		}
 		var mapMarker, mapContent string
 		if index >= 0 && index < len(mapGutter) {
-			mapMarker, mapContent = mapGutter[index], emptyMinimap
+			mapRow := emptyMinimap
 			if index < len(mapRows) {
-				mapContent = mapRows[index].normal
-				if index >= mapTop && index < mapEnd {
-					mapContent = mapRows[index].active
-				}
+				mapRow = mapRows[index]
+			}
+			mapMarker, mapContent = mapGutter[index], mapRow.normal
+			if index >= mapTop && index < mapEnd {
+				mapContent = mapRow.active
 			}
 		}
 		if showSidebar {

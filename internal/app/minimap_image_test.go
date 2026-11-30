@@ -5,6 +5,7 @@ import (
 	"image"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -113,7 +114,8 @@ func TestMinimapRasterPreservesColorRunsAndWhitespace(t *testing.T) {
 		{},
 		{},
 	}
-	pixels, bounds := rasterMinimap(samples, "#FFFFFF", 8, 16)
+	style := minimapRasterStyle{columns: minimapWidth - 1, cellWidth: 8, cellHeight: 16, foreground: "#FFFFFF"}
+	pixels, bounds := rasterMinimap(samples, style, 1)
 	if pixels.Bounds().Dx() != (minimapWidth-1)*8 || pixels.Bounds().Dy() != 16 {
 		t.Fatal("raster size does not match terminal cells")
 	}
@@ -145,6 +147,41 @@ func TestMinimapRasterPreservesColorRunsAndWhitespace(t *testing.T) {
 	}
 }
 
+func TestMinimapRasterUsesSinglePixelRowsAtMaximumDensity(t *testing.T) {
+	style := minimapRasterStyle{columns: 1, cellWidth: 8, cellHeight: 16, foreground: "#FFFFFF"}
+	samples := make([]minimapSource, style.cellHeight)
+	for i := range samples {
+		if i%2 == 0 {
+			samples[i].text = "x"
+		}
+	}
+	pixels, _ := rasterMinimap(samples, style, 1)
+	defer releaseMinimapPixels(pixels)
+	for y := range style.cellHeight {
+		if hasInk := pixels.NRGBAAt(0, y).A != 0; hasInk != (y%2 == 0) {
+			t.Fatalf("unexpected pixel at y=%d", y)
+		}
+	}
+}
+
+func TestMinimapRasterScalesShortFileBlocksInBothDirections(t *testing.T) {
+	style := minimapRasterStyle{columns: 3, cellWidth: 5, cellHeight: 20, foreground: "#FFFFFF"}
+	samples := []minimapSource{{text: "x x"}, {text: "    xxxxxxxxx"}}
+	pixels, _ := rasterMinimap(samples, style, 1)
+	defer releaseMinimapPixels(pixels)
+	for y := range 10 {
+		for x := range 15 {
+			wantInk := y >= 2 && y < 8 && (x < 2 || x >= 4 && x < 6)
+			if hasInk := pixels.NRGBAAt(x, y).A != 0; hasInk != wantInk {
+				t.Fatalf("unexpected pixel at (%d, %d): want ink=%v", x, y, wantInk)
+			}
+		}
+	}
+	if pixels.NRGBAAt(13, 12).A == 0 || pixels.NRGBAAt(14, 12).A != 0 {
+		t.Fatal("rightmost block was not clipped to the last complete source column")
+	}
+}
+
 func TestMinimapRasterCoalescesEdits(t *testing.T) {
 	m := tabWorkspace(t, 1)
 	defer m.Close()
@@ -154,6 +191,10 @@ func TestMinimapRasterCoalescesEdits(t *testing.T) {
 	imageUploadOutput(t, m)
 	first := m.minimapRaster
 	m.document().Edit("package interim\n")
+	if m.prepareMinimapRaster() == nil || m.minimapPending != nil {
+		t.Fatal("edit did not schedule a refresh delay")
+	}
+	m.minimapRefresh.deadline = time.Now().Add(-time.Second)
 	pending := m.prepareMinimapRaster()
 	if pending == nil {
 		t.Fatal("edit did not schedule a raster")
@@ -169,8 +210,54 @@ func TestMinimapRasterCoalescesEdits(t *testing.T) {
 	if rows, _, _, _ := m.minimapRows(); len(rows) == 0 {
 		t.Fatal("minimap went blank during an edit")
 	}
+	if m.prepareMinimapRaster() == nil {
+		t.Fatal("last edit did not schedule a refresh delay")
+	}
+	m.minimapRefresh.deadline = time.Now().Add(-time.Second)
 	if output := imageUploadOutput(t, m); !strings.Contains(output, "a=T") ||
 		m.minimapRaster.key.projection.text != m.document().Text {
 		t.Fatal("minimap did not publish the latest edit")
+	}
+}
+
+func TestMinimapRasterWaitsForTypingAndUsesLatestSyntax(t *testing.T) {
+	m := tabWorkspace(t, 1)
+	defer m.Close()
+	m.openFile("file0.go")
+	m.SetTerminalSize(140, 24)
+	m.kittySupported = true
+	imageUploadOutput(t, m)
+	raster := m.minimapRaster
+	tab := &m.tabs[m.activeTab]
+	tab.doc.Edit("package interim\n")
+	if m.prepareMinimapRaster() == nil || m.minimapPending != nil {
+		t.Fatal("edit started encoding before the refresh delay")
+	}
+	request := m.minimapRefresh
+	tab.doc.Edit(strings.Repeat("var latest = 42\n", 150))
+	if m.prepareMinimapRaster() != nil || m.minimapRefresh != request {
+		t.Fatal("continuous edits started a second timer")
+	}
+	rows, _, _, _ := m.minimapRows()
+	if len(rows) == 0 || m.minimapRaster != raster {
+		t.Fatal("the last complete image disappeared while typing")
+	}
+	request.deadline = time.Now().Add(time.Hour)
+	m.Update(minimapRefreshMsg{request})
+	if m.prepareMinimapRaster() == nil || m.minimapPending != nil {
+		t.Fatal("an early timer wake started encoding before the latest edit settled")
+	}
+	projection := m.minimapKey(tab).projection
+	tab.minimap.syntax = &minimapHighlightResult{
+		request: &minimapHighlightRequest{projection: projection}, source: tab.doc.Lines(),
+		spans: map[int][]highlight.Span{0: {{Start: 0, End: 3, Color: "#FF3300"}}},
+	}
+	if output := imageUploadOutput(t, m); strings.Count(output, "f=100") != 1 ||
+		m.minimapRaster.key.projection != projection || m.minimapRaster.key.syntax != tab.minimap.syntax {
+		t.Fatal("the completed syntax pass did not produce one raster for the latest edit")
+	}
+	m.Update(minimapRefreshMsg{request})
+	if m.prepareMinimapRaster() != nil {
+		t.Fatal("an obsolete timer woke another raster")
 	}
 }

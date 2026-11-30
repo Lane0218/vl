@@ -193,6 +193,7 @@ type Model struct {
 	minimapDrag             *minimapDrag
 	minimapRaster           *minimapRaster
 	minimapPending          *minimapRaster
+	minimapRefresh          *minimapRefresh
 	textDrag                *editor.Document
 	diffDrag                *diffState
 	inputDrag               *inputDrag
@@ -727,7 +728,9 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		m.imagePan = nil
 		if msg.Width > 0 && msg.Height > 0 && msg.Width <= 256 && msg.Height <= 256 &&
 			(msg.Width != m.cellWidth || msg.Height != m.cellHeight) {
+			width := m.editorWidth()
 			m.cellWidth, m.cellHeight = msg.Width, msg.Height
+			m.resizeIfEditorWidthChanged(width)
 			for i := range m.tabs {
 				if im := m.tabs[i].image; im != nil {
 					im.rows = nil
@@ -796,6 +799,10 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		m.finishEditorDiff(msg)
 	case minimapRasterResult:
 		m.finishMinimapRaster(msg)
+	case minimapRefreshMsg:
+		if m.minimapRefresh == msg.refresh {
+			msg.refresh.queued = false
+		}
 	case minimapHighlightResult:
 		m.finishMinimapHighlight(msg)
 	case highlightStartMsg:

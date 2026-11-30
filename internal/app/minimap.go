@@ -17,6 +17,7 @@ const (
 	minimapMinMainWidth         = 76
 	minimapSamplesPerRow        = 4
 	minimapSourceColumnsPerCell = 8
+	minimapMaxPixelColumns      = 120
 	minimapStyleDots            = "dots"
 )
 
@@ -29,9 +30,16 @@ func (m *Model) editorWidth() int {
 	width := m.mainWidth()
 	if m.minimapEnabled && !m.monochrome &&
 		width >= minimapMinMainWidth && m.height >= 8 && m.editing() {
-		return width - minimapWidth
+		return width - 1 - m.minimapColumns()
 	}
 	return width
+}
+
+func (m *Model) minimapColumns() int {
+	// Keep the gutter outside the code image and round its width up to a
+	// whole cell. The remaining pixels in the last cell stay transparent.
+	width := max(1, m.cellWidth)
+	return min(minimapWidth-1, (minimapMaxPixelColumns+width-1)/width)
 }
 
 func (m *Model) resizeIfEditorWidthChanged(before int) {
@@ -57,29 +65,42 @@ func (m *Model) minimapLayout(t *tab) minimapLayout {
 		rows = max(rows, last.first+last.region.Rows)
 	}
 	maxTop := m.editorMaxTop(t)
-	return minimapLayout{height, max(height*minimapSamplesPerRow, rows, maxTop+height), rows, maxTop}
+	// Let short files use more of the map, up to half a terminal cell per
+	// source row. Keep the space the editor can scroll past the last line.
+	return minimapLayout{height, max(2*height, rows, maxTop+height), rows, maxTop}
 }
 
-// Each terminal row contains four samples. Long files are sampled across the
-// entire document so the overview stays fixed as the editor scrolls.
-func (l minimapLayout) displayRow(sample int) int {
-	return int(int64(sample) * int64(l.extent) / int64(l.height*minimapSamplesPerRow))
+func (l minimapLayout) displayRow(position, steps int) int {
+	return int(int64(position) * int64(l.extent) / int64(steps))
 }
 
-func (l minimapLayout) viewport(top, first, last int) (start, end int) {
+func (l minimapLayout) thumb() (size, travel int) {
 	height, extent := int64(l.height), int64(l.extent)
-	last = min(last, int((int64(l.rows)*height+extent-1)/extent))
-	first = min(first, last)
+	last := int((int64(l.rows)*height + extent - 1) / extent)
 	// Snap the size once. Rounding each edge independently makes a fixed
 	// editor viewport gain or lose a terminal row as it moves.
-	size := min(last-first, max(1, int((height*height+extent/2)/extent)))
-	start = min(max(first, int(int64(top)*height/extent)), last-size)
+	size = min(last, max(1, int((height*height+extent/2)/extent)))
+	return size, last - size
+}
+
+func (l minimapLayout) viewport(top int) (start, end int) {
+	size, travel := l.thumb()
+	if l.maxTop > 0 {
+		top = min(max(top, 0), l.maxTop)
+		start = int((int64(top)*int64(travel) + int64(l.maxTop)/2) / int64(l.maxTop))
+	}
 	return start, start + size
+}
+
+func (l minimapLayout) topForThumb(start, travel int) int {
+	start = min(max(start, 0), travel)
+	return int((int64(start)*int64(l.maxTop) + int64(travel)/2) / int64(travel))
 }
 
 type minimapProjection struct {
 	minimapGeometry
-	text string
+	text             string
+	samples, columns int
 }
 
 type minimapGeometry struct {
@@ -88,8 +109,17 @@ type minimapGeometry struct {
 	imageRevision uint64
 }
 
-func (m *Model) minimapProjection(t *tab) minimapProjection {
-	projection := minimapProjection{text: t.doc.Text, minimapGeometry: minimapGeometry{layout: m.minimapLayout(t)}}
+func (m *Model) minimapKey(t *tab) minimapRasterKey {
+	layout := m.minimapLayout(t)
+	style := m.minimapStyle()
+	samples := layout.height * minimapSamplesPerRow
+	columns := style.columns * minimapSourceColumnsPerCell
+	if !style.dots {
+		// Keep each line until it would take less than one physical pixel.
+		samples = min(layout.extent, layout.height*style.cellHeight)
+		_, _, columns = style.pixelScale(layout.height, samples)
+	}
+	projection := minimapProjection{text: t.doc.Text, samples: samples, columns: columns, minimapGeometry: minimapGeometry{layout: layout}}
 	if len(t.foldRows) > 0 {
 		// Folding replaces this slice, so its identity tracks the projection.
 		projection.firstFoldRow = &t.foldRows[0]
@@ -97,22 +127,43 @@ func (m *Model) minimapProjection(t *tab) minimapProjection {
 	if t.markdownImages != nil {
 		projection.imageRevision = t.markdownImages.layoutRevision
 	}
-	return projection
+	return minimapRasterKey{minimapRasterStyle: style, projection: projection, syntax: t.minimap.syntax}
 }
 
 func (p minimapProjection) sampleRows(t *tab) func(func(int, int) bool) {
+	source := t.doc.Lines()
 	return func(yield func(int, int) bool) {
-		for sample := range p.layout.height * minimapSamplesPerRow {
-			display := p.layout.displayRow(sample)
-			if display >= p.layout.rows {
+		for sample := range p.samples {
+			first := p.layout.displayRow(sample, p.samples)
+			if first >= p.layout.rows {
 				return
 			}
-			line, image, _ := t.editorDisplayAt(display)
-			if image == nil && !yield(sample, line) {
-				return
+			count := min(p.layout.displayRow(sample+1, p.samples), p.layout.rows) - first
+			// Rotate through three strata and vary the offset within each
+			// so samples don't lock onto the same lines in repeated code.
+			probes := min(count, 3)
+			phase := int((uint32(sample+1) * 0x9e3779b9) >> 24)
+			for probe := range probes {
+				slot := (sample + probe) % probes
+				display := first + int(int64(slot*256+phase)*int64(count)/int64(probes*256))
+				line, image, _ := t.editorDisplayAt(display)
+				if image != nil || count > 1 && !minimapHasInk(source[line], p.columns) {
+					continue
+				}
+				if !yield(sample, line) {
+					return
+				}
+				break
 			}
 		}
 	}
+}
+
+func minimapHasInk(text string, columns int) bool {
+	for range (minimapSource{text: text}).inkRanges(columns) {
+		return true
+	}
+	return false
 }
 
 type minimapState struct {
@@ -129,6 +180,7 @@ type minimapRasterKey struct {
 
 type minimapRasterStyle struct {
 	dots                           bool
+	columns                        int
 	cellWidth, cellHeight          int
 	foreground, background, slider string
 }
@@ -142,42 +194,29 @@ func (m *Model) minimapRows() (lines []minimapRow, gutter []string, start, end i
 		return nil, nil, 0, 0
 	}
 	t := &m.tabs[m.activeTab]
-	projection := m.minimapProjection(t)
-	raster, start, end := m.minimapViewport(t, projection)
-	gutter = m.minimapGutter(t, projection.minimapGeometry)
-	if raster != nil {
-		if !raster.key.dots && !m.kittySupported {
-			return raster.classicRows(), gutter, start, end
-		}
-		return raster.rows, gutter, start, end
+	key := m.minimapKey(t)
+	start, end = key.projection.layout.viewport(t.editorDisplayTop())
+	gutter = m.minimapGutter(t, key.projection.minimapGeometry)
+	raster := m.minimapRaster
+	if !raster.fits(t.doc, key) {
+		return nil, gutter, start, end
 	}
-	return nil, gutter, start, end
-}
-
-func (m *Model) minimapViewport(t *tab, projection minimapProjection) (*minimapRaster, int, int) {
-	layout, top := projection.layout, t.editorDisplayTop()
-	if raster := m.minimapRaster; raster != nil && raster.document == t.doc &&
-		raster.key.projection.minimapGeometry == projection.minimapGeometry && raster.key.minimapRasterStyle == m.minimapStyle() {
-		start, end := layout.viewport(top, raster.bounds.Min.Y, raster.bounds.Max.Y)
-		return raster, start, end
+	if !raster.key.dots && !m.kittySupported {
+		return raster.classicRows(), gutter, start, end
 	}
-	start, end := layout.viewport(top, 0, layout.height)
-	return nil, start, end
-}
-
-func (m *Model) minimapKey(t *tab, projection minimapProjection) minimapRasterKey {
-	return minimapRasterKey{minimapRasterStyle: m.minimapStyle(), projection: projection, syntax: t.minimap.syntax}
+	return raster.rows, gutter, start, end
 }
 
 func (m *Model) minimapStyle() minimapRasterStyle {
 	style := minimapRasterStyle{
 		dots:       true,
+		columns:    m.minimapColumns(),
 		foreground: m.colors.Foreground, background: m.colors.MinimapBackground, slider: m.colors.MinimapSlider,
 	}
 	const maxPixels = 1 << 20
 	height, cw, ch := m.contentHeight(), m.cellWidth, m.cellHeight
 	if !m.minimapDots && m.imagePreviewSupported() && height <= 255 && cw > 0 && cw <= 128 && ch > 0 && ch <= 256 &&
-		(minimapWidth-1)*height*cw*ch <= maxPixels {
+		style.columns*height*cw*ch <= maxPixels {
 		style.dots, style.cellWidth, style.cellHeight = false, cw, ch
 	}
 	return style
@@ -191,7 +230,7 @@ type minimapSource struct {
 type minimapSample struct{ index, line int }
 
 func minimapSamples(t *tab, projection minimapProjection) []minimapSample {
-	samples := make([]minimapSample, 0, min(len(t.doc.Lines()), projection.layout.height*minimapSamplesPerRow))
+	samples := make([]minimapSample, 0, min(len(t.doc.Lines()), projection.samples))
 	for index, line := range projection.sampleRows(t) {
 		samples = append(samples, minimapSample{index, line})
 	}
@@ -199,7 +238,7 @@ func minimapSamples(t *tab, projection minimapProjection) []minimapSample {
 }
 
 func minimapSources(source []string, mapping []minimapSample, key minimapRasterKey) []minimapSource {
-	samples := make([]minimapSource, key.projection.layout.height*minimapSamplesPerRow)
+	samples := make([]minimapSource, key.projection.samples)
 	var colors editorHighlightRows
 	if key.syntax != nil {
 		before := key.syntax.source
@@ -236,15 +275,17 @@ func (s minimapSource) inkRanges(limit int) func(func(minimapInkRange) bool) {
 				width = ansi.StringWidth(displayCluster(cluster, col))
 				ink = strings.IndexFunc(cluster, minimapInk) >= 0
 			}
-			for span < len(s.spans) && s.spans[span].End <= offset {
-				span++
-			}
-			color := ""
-			if span < len(s.spans) && s.spans[span].Start <= offset {
-				color = s.spans[span].Color
-			}
-			if ink && !yield(minimapInkRange{col, min(col+width, limit), color}) {
-				return
+			if ink && width > 0 {
+				for span < len(s.spans) && s.spans[span].End <= offset {
+					span++
+				}
+				color := ""
+				if span < len(s.spans) && s.spans[span].Start <= offset {
+					color = s.spans[span].Color
+				}
+				if !yield(minimapInkRange{col, min(col+width, limit), color}) {
+					return
+				}
 			}
 			offset += utf8.RuneCountInString(cluster)
 			col += width
@@ -256,17 +297,15 @@ func minimapInk(r rune) bool { return !unicode.IsSpace(r) && !unicode.IsControl(
 
 func (m *Model) beginMinimapDrag(y int) {
 	t := &m.tabs[m.activeTab]
-	projection := m.minimapProjection(t)
-	layout, top := projection.layout, t.editorDisplayTop()
+	layout, top := m.minimapLayout(t), t.editorDisplayTop()
 	y -= m.contentRow()
-	_, start, end := m.minimapViewport(t, projection)
+	start, end := layout.viewport(top)
 	if y < start || y >= end {
-		center := layout.displayRow(y*minimapSamplesPerRow + minimapSamplesPerRow/2)
-		top = min(layout.maxTop, max(0, center-layout.height/2))
-		if y == 0 {
-			top = 0
-		} else if y == layout.height-1 {
+		size, travel := layout.thumb()
+		if y >= size+travel-1 {
 			top = layout.maxTop
+		} else if travel > 0 {
+			top = layout.topForThumb(y-size/2, travel)
 		}
 		t.setEditorDisplayTop(top)
 	}
@@ -282,16 +321,19 @@ func (m *Model) dragMinimap(y int) {
 	t := &m.tabs[m.activeTab]
 	layout := m.minimapLayout(t)
 	y -= m.contentRow()
-	delta := layout.displayRow(y*minimapSamplesPerRow) - layout.displayRow(drag.y*minimapSamplesPerRow)
-	top := min(layout.maxTop, max(0, drag.top+delta))
-	// The viewport can round to a single cell in large files. Dragging past
-	// either edge still reaches the first or last possible scroll position.
-	if y < 0 {
-		top = 0
-	} else if y >= layout.height {
-		top = layout.maxTop
+	if y == drag.y {
+		return
 	}
-	t.setEditorDisplayTop(top)
+	size, travel := layout.thumb()
+	switch {
+	case y < 0:
+		t.setEditorDisplayTop(0)
+	case y >= size+travel:
+		t.setEditorDisplayTop(layout.maxTop)
+	case travel > 0:
+		start, _ := layout.viewport(drag.top)
+		t.setEditorDisplayTop(layout.topForThumb(start+y-drag.y, travel))
+	}
 }
 
 func (m *Model) setMinimap(enabled, dots bool) tea.Cmd {

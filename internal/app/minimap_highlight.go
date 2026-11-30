@@ -33,13 +33,13 @@ func (m *Model) scheduleMinimapHighlight(t *tab, source []string, language highl
 		t.minimap.stopHighlight()
 		return nil
 	}
-	projection := m.minimapProjection(t)
+	projection := m.minimapKey(t).projection
 	if t.minimap.pending != nil && t.minimap.pending.projection == projection ||
 		t.minimap.syntax != nil && t.minimap.syntax.request.projection == projection {
 		return nil
 	}
 	t.minimap.stopHighlight()
-	rows := make([]int, 0, min(len(source), projection.layout.height*minimapSamplesPerRow))
+	rows := make([]int, 0, min(len(source), projection.samples))
 	for _, row := range projection.sampleRows(t) {
 		rows = append(rows, row)
 	}

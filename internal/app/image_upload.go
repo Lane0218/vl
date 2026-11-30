@@ -167,7 +167,9 @@ func (m *Model) imageUploadMessage(msg imageUploadMsg) tea.Msg {
 	var minimap *minimapRaster
 	if raster := m.minimapRaster; raster != nil && upload == raster.upload && m.editorWidth() != m.mainWidth() {
 		t := &m.tabs[m.activeTab]
-		minimap, _, _ = m.minimapViewport(t, m.minimapProjection(t))
+		if raster.fits(t.doc, m.minimapKey(t)) {
+			minimap = raster
+		}
 	}
 	visible := minimap != nil
 	m.visibleImageSurfaces(func(im *imageState, _ image.Rectangle) { visible = visible || im.upload == upload })

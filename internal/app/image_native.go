@@ -31,7 +31,7 @@ func (m *Model) nativeImageFrame() *nativeImageFrame {
 	if raster := m.minimapRaster; raster != nil && raster.upload != nil && raster.upload.sent &&
 		m.editorWidth() != m.mainWidth() && !m.mainShowsSidebar() && !raster.bounds.Empty() {
 		t := &m.tabs[m.activeTab]
-		if current, _, _ := m.minimapViewport(t, m.minimapProjection(t)); current == raster {
+		if raster.fits(t.doc, m.minimapKey(t)) {
 			frame.minimapID, frame.minimapUpload = raster.id, raster.nativeUpload
 			frame.placements = append(frame.placements, nativeImagePlacement{
 				id: raster.id, x: m.mainX() + m.editorWidth() + 1 + raster.bounds.Min.X,
