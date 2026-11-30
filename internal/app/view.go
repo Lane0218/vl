@@ -604,6 +604,7 @@ type editorRowKey struct {
 	current, sticky, stickyBorder bool
 	guideColumn                   int
 	guideColor                    string
+	gitMark                       byte
 }
 
 type editorRenderedRow struct {
@@ -679,7 +680,7 @@ func (m *Model) editorLines() []string {
 		if highlightCurrentLine && !isSticky {
 			currentRow = y
 		}
-		rowKey := editorRowKey{current: i == line, sticky: isSticky, stickyBorder: isSticky && y == len(sticky)-1}
+		rowKey := editorRowKey{current: i == line, sticky: isSticky, stickyBorder: isSticky && y == len(sticky)-1, gitMark: t.editorDiff.mark(d, i, len(source))}
 		var rowBracket bracketGuide
 		if !isSticky && bracket.color != "" && bracket.column >= t.left && i > bracket.start && i < bracket.end {
 			rowBracket = bracket
@@ -830,13 +831,28 @@ func (m *Model) editorLines() []string {
 		if i == line {
 			numberColor = m.colors.LineNumberActive
 		}
-		marker := " "
+		number := fmt.Sprintf("%*d", editorGutterWidth-2, i+1)
 		if foldedLines > 0 {
-			marker = ">"
 			numberColor = m.colors.Accent
 		}
-		gutter := theme.TextStyle(numberColor, gutterBG).Render(fmt.Sprintf("%5d%s", i+1, marker))
-		gutter += row("", 1, numberColor, gutterBG)
+		marker, markerColor := " ", numberColor
+		switch rowKey.gitMark {
+		case '+':
+			marker, markerColor = "+", m.colors.GutterAdded
+		case '~':
+			marker, markerColor = "~", m.colors.GutterModified
+		case '-':
+			marker, markerColor = "-", m.colors.GutterDeleted
+		}
+		if foldedLines > 0 {
+			if number[0] == ' ' {
+				number = ">" + number[1:]
+			} else if rowKey.gitMark == 0 {
+				marker = ">"
+			}
+		}
+		gutter := theme.TextStyle(numberColor, gutterBG).Render(number) +
+			row(marker, 1, markerColor, gutterBG) + row("", 1, numberColor, gutterBG)
 		rendered := gutter + row(text.String(), textWidth, m.colors.Foreground, bg)
 		// Both segments already have a full background and the expected width.
 		// Six-digit line numbers extend the gutter and still need clipping.

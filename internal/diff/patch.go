@@ -40,6 +40,22 @@ type Patch struct {
 
 var hunkPattern = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
+func parseHunk(line string) (Hunk, bool) {
+	if !strings.HasPrefix(line, "@@ ") {
+		return Hunk{}, false
+	}
+	match := hunkPattern.FindStringSubmatch(line)
+	if match == nil {
+		return Hunk{}, false
+	}
+	oldStart, _ := strconv.Atoi(match[1])
+	newStart, _ := strconv.Atoi(match[3])
+	return Hunk{
+		oldStart: oldStart, newStart: newStart,
+		oldCount: hunkCount(match[2]), newCount: hunkCount(match[4]),
+	}, true
+}
+
 // HunkStartLine returns the one-based start of the hunk on the new side.
 func (p Patch) HunkStartLine(index int) int {
 	if index < 0 || index >= len(p.Hunks) {
@@ -89,15 +105,11 @@ func Parse(raw string) Patch {
 			header = ""
 			hunk = -1
 		}
-		if match := hunkPattern.FindStringSubmatch(text); match != nil {
-			old, _ = strconv.Atoi(match[1])
-			newLine, _ = strconv.Atoi(match[3])
+		if parsed, ok := parseHunk(text); ok {
+			old, newLine = parsed.oldStart, parsed.newStart
 			hunk = len(p.Hunks)
-			p.Hunks = append(p.Hunks, Hunk{
-				header:   header,
-				oldStart: old, newStart: newLine,
-				oldCount: hunkCount(match[2]), newCount: hunkCount(match[4]),
-			})
+			parsed.header = header
+			p.Hunks = append(p.Hunks, parsed)
 			line.Kind, line.Hunk = HunkHeader, hunk
 		} else if hunk >= 0 && len(text) > 0 && strings.ContainsRune(" +-\\", rune(text[0])) {
 			line.Hunk = hunk

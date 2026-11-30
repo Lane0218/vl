@@ -40,6 +40,18 @@ func (m *Model) nextWatch() tea.Cmd {
 	w := m.watcher
 	return func() tea.Msg { b, open := w.Next(); return watchMsg{b, open} }
 }
+func (m *Model) watchedGitDirectories() []string {
+	if !m.editorOnly {
+		return m.snapshot.GitDirectories
+	}
+	if m.editing() {
+		if base := m.tabs[m.activeTab].editorDiff.base; base != nil {
+			return base.dirs
+		}
+	}
+	return nil
+}
+
 func (m *Model) syncWatch() {
 	if m.watcher == nil {
 		return
@@ -75,7 +87,7 @@ func (m *Model) syncWatch() {
 	for _, path := range m.snapshot.Repositories {
 		config.Directories = append(config.Directories, filepath.Join(m.repo.Root, path))
 	}
-	config.Directories = append(config.Directories, m.snapshot.GitDirectories...)
+	config.Directories = append(config.Directories, m.watchedGitDirectories()...)
 	for _, dir := range m.snapshot.GitDirectories {
 		config.Recursive = append(config.Recursive, filepath.Join(dir, "refs"))
 	}
@@ -87,9 +99,11 @@ func (m *Model) handleWatch(batch watcher.Batch) tea.Cmd {
 		m.invalidateDiffs()
 		m.notice = m.tr("File watcher: %s", batch.Err.Error())
 	}
+	gitDirectories := m.watchedGitDirectories()
+	editorDiffDirty := batch.Err != nil
 	for _, path := range batch.Paths {
 		metadata := false
-		for _, dir := range m.snapshot.GitDirectories {
+		for _, dir := range gitDirectories {
 			if coversPath(dir, path) {
 				metadata = true
 				break
@@ -98,6 +112,10 @@ func (m *Model) handleWatch(batch watcher.Batch) tea.Cmd {
 		if metadata && strings.HasSuffix(path, ".lock") {
 			continue
 		}
+		name := filepath.Base(path)
+		if name == ".gitignore" || metadata && (name == "index" || name == "config" || name == "exclude") {
+			editorDiffDirty = true
+		}
 		if !metadata {
 			m.watchFilesDirty = true
 			m.invalidateWorktreeDiffs(path)
@@ -105,6 +123,9 @@ func (m *Model) handleWatch(batch watcher.Batch) tea.Cmd {
 			m.invalidateIndexDiffs(filepath.Dir(path))
 		}
 		m.watchDirty = true
+	}
+	if editorDiffDirty {
+		m.invalidateEditorDiffs()
 	}
 	if batch.Err != nil {
 		return m.reloadWatchedFiles(nil)

@@ -517,9 +517,9 @@ func (m *Model) diffRow(line *diff.Line, width int, right bool, selected diffRan
 	}
 	marker := " "
 	if line.Kind == diff.Added {
-		marker = "+"
+		marker = theme.TextStyle(m.colors.GutterAdded, m.colors.Background).Render("+")
 	} else if line.Kind == diff.Deleted {
-		marker = "−"
+		marker = theme.TextStyle(m.colors.GutterDeleted, m.colors.Background).Render("−")
 	}
 	label := fmt.Sprintf("%*d%s ", gutter-2, number, marker)
 	gutterColor := theme.Readable(m.colors.LineNumber, m.colors.Background)

@@ -45,6 +45,9 @@ type Palette struct {
 	DeletedText                 string
 	DeletedBorder               string
 	DiffPlaceholder             string
+	GutterAdded                 string
+	GutterModified              string
+	GutterDeleted               string
 	GitAdded                    string
 	GitModified                 string
 	GitUntracked                string

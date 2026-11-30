@@ -78,6 +78,7 @@ type tab struct {
 	highlightSource  []string
 	spans            map[int][]highlight.Span
 	bracketSpans     map[int][]highlight.Span
+	editorDiff       editorDiffState
 	highlightJob     highlightJob
 	highlighter      *highlight.Session
 	syntax           highlight.LanguageInfo
@@ -325,7 +326,7 @@ func (m *Model) Init() tea.Cmd {
 		// Theme restoration can prepare highlighting before the event loop
 		// starts. Queue a fresh request so startup always runs the command.
 		m.tabs[m.activeTab].highlightJob.stop()
-		commands = append(commands, m.scheduleHighlight())
+		commands = append(commands, m.scheduleEditorDiff(), m.scheduleHighlight())
 	}
 	if !m.editorOnly {
 		m.autoFetch.next = time.Now()
@@ -363,6 +364,7 @@ func (m *Model) tick() tea.Cmd {
 
 func (m *Model) refresh() tea.Cmd {
 	m.invalidateDiffs()
+	m.invalidateEditorDiffs()
 	return m.refreshRepository(true)
 }
 
@@ -629,6 +631,9 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			next = tea.Batch(next, m.refreshRepository(m.watchFilesDirty))
 			m.watchDirty, m.watchFilesDirty = false, false
 		}
+		if cmd := m.scheduleEditorDiff(); cmd != nil {
+			next = tea.Batch(next, cmd)
+		}
 		if cmd := m.refreshActiveDiff(); cmd != nil {
 			next = tea.Batch(next, cmd)
 		}
@@ -773,6 +778,8 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		m.finishImageRaster(msg)
 	case fileReloadMsg:
 		m.finishReload(msg)
+	case editorDiffMsg:
+		m.finishEditorDiff(msg)
 	case highlightStartMsg:
 		return m, m.startHighlight(msg.request)
 	case highlightResultMsg:

@@ -310,6 +310,7 @@ func (m *Model) removeTabAt(index int) {
 }
 
 func (t *tab) close() {
+	t.editorDiff.invalidate()
 	t.highlightJob.stop()
 	if cache := t.markdownImages; cache != nil {
 		if cache.cancel != nil {

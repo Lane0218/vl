@@ -1,0 +1,142 @@
+package app
+
+import (
+	"context"
+	"path/filepath"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/foursmith/vl/internal/diff"
+	"github.com/foursmith/vl/internal/editor"
+	gitservice "github.com/foursmith/vl/internal/git"
+)
+
+type editorDiffBase struct {
+	repo  *gitservice.Repository
+	text  string
+	dirs  []string
+	valid bool
+}
+
+type editorDiffRequest struct {
+	doc  *editor.Document
+	text string
+	bom  bool
+}
+
+type editorDiffState struct {
+	base      *editorDiffBase
+	request   *editorDiffRequest
+	cancel    context.CancelFunc
+	marks     []byte
+	marked    *editor.Document
+	lineCount int
+}
+
+type editorDiffMsg struct {
+	request *editorDiffRequest
+	base    *editorDiffBase
+	marks   []byte
+}
+
+func (state *editorDiffState) invalidate() {
+	if state.cancel != nil {
+		state.cancel()
+	}
+	state.base, state.request, state.cancel = nil, nil, nil
+}
+
+func (m *Model) invalidateEditorDiffs() {
+	for i := range m.tabs {
+		m.tabs[i].editorDiff.invalidate()
+	}
+}
+
+func (m *Model) scheduleEditorDiff() tea.Cmd {
+	doc := m.document()
+	if doc == nil || doc.ReadOnly || !m.editorOnly && (m.snapshot.NoRepository || !coversPath(m.repo.Root, doc.Path)) {
+		return nil
+	}
+	state := &m.tabs[m.activeTab].editorDiff
+	if state.base != nil && !state.base.valid {
+		return nil
+	}
+	request := editorDiffRequest{doc: doc, text: doc.Text, bom: doc.BOM}
+	if state.request != nil && *state.request == request {
+		return nil
+	}
+	if state.cancel != nil {
+		state.cancel()
+	}
+	base, path, standalone := state.base, doc.Path, m.editorOnly
+	var delay time.Duration
+	if state.request != nil {
+		delay = 40 * time.Millisecond
+	}
+	ctx, cancel := context.WithCancel(m.ctx)
+	state.request, state.cancel = &request, cancel
+	return delayedMessage(ctx, delay, func(time.Time) tea.Msg {
+		defer cancel()
+		if base == nil {
+			base = readEditorDiffBase(ctx, path, standalone)
+		}
+		result := editorDiffMsg{request: &request, base: base}
+		if base.valid && len(request.text) <= editor.MaxFileSize {
+			text := request.text
+			if request.bom {
+				text = "\xef\xbb\xbf" + text
+			}
+			if raw, err := base.repo.DiffText(ctx, base.text, text); err == nil {
+				result.marks = diff.EditorMarks(raw, text)
+			}
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		return result
+	})
+}
+
+func readEditorDiffBase(ctx context.Context, path string, standalone bool) *editorDiffBase {
+	base := new(editorDiffBase)
+	repo, err := gitservice.Open(ctx, filepath.Dir(path))
+	if err != nil || !repo.HasRepository() {
+		return base
+	}
+	local, err := filepath.Rel(repo.Root, path)
+	if err != nil || !filepath.IsLocal(local) {
+		return base
+	}
+	base.repo = repo
+	base.text, base.valid = repo.IndexText(ctx, filepath.ToSlash(local), editor.MaxFileSize)
+	if standalone {
+		base.dirs, _ = repo.MetadataDirectories(ctx)
+	}
+	return base
+}
+
+func (m *Model) finishEditorDiff(msg editorDiffMsg) {
+	for i := range m.tabs {
+		t := &m.tabs[i]
+		state := &t.editorDiff
+		if state.request != msg.request || t.doc != msg.request.doc || t.doc.Text != msg.request.text || t.doc.BOM != msg.request.bom {
+			continue
+		}
+		newBase := state.base != msg.base
+		state.base, state.marks, state.cancel = msg.base, msg.marks, nil
+		state.marked, state.lineCount = t.doc, len(t.doc.Lines())
+		if newBase && len(msg.base.dirs) > 0 {
+			m.syncWatch()
+		}
+		return
+	}
+}
+
+// Keep the previous markers while recomputing a line edit. If lines were
+// inserted or removed, their coordinates are stale until the result arrives.
+func (state *editorDiffState) mark(doc *editor.Document, line, lineCount int) byte {
+	if line >= len(state.marks) || state.marked != doc || state.lineCount != lineCount {
+		return 0
+	}
+	return state.marks[line]
+}

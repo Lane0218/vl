@@ -465,6 +465,7 @@ func (m *Model) refreshView() tea.Cmd {
 		}
 	}
 	if m.editorOnly {
+		m.invalidateEditorDiffs()
 		return reload
 	}
 	if m.sidebar && m.section == search {

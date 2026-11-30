@@ -173,6 +173,14 @@ func TestDiffThemeGuttersSyntaxAndMissingLines(t *testing.T) {
 				t.Fatal("diff row width changed")
 			}
 			cells := uv.NewStyledString(rendered).Lines(ansi.GraphemeWidth)[0]
+			symbol, color := "+", m.colors.GutterAdded
+			if line.Kind == diff.Deleted {
+				symbol, color = "−", m.colors.GutterDeleted
+			}
+			marker := cells[m.diffGutter-2]
+			if marker.Content != symbol || !sameColor(marker.Style.Fg, lipgloss.Color(theme.Composite(color, m.colors.Background))) {
+				t.Fatalf("gutter marker %q has foreground %v, want %q in %s", marker.Content, marker.Style.Fg, symbol, color)
+			}
 			bg := theme.Builtin("dark_modern").Palette().AddedBackground
 			if line.Kind == diff.Deleted {
 				bg = theme.Builtin("dark_modern").Palette().DeletedBackground
