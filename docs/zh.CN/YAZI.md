@@ -1,4 +1,4 @@
-# Yazi 集成
+# Yazi 预览与打开
 
 使用 VL 0.1.3 或更高版本，并确认启动 Yazi 的 shell 能运行 `vl preview --help`。
 

@@ -1,4 +1,4 @@
-# Yazi integration
+# Yazi previews and openers
 
 Use VL 0.1.3 or newer. Check that `vl preview --help` works in the shell that launches Yazi.
 

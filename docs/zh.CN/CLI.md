@@ -32,23 +32,11 @@ Diff 的位置使用源文件行号，并标记为 `base` 或 `target`。行号�
 
 ### 在 Agent 中使用上下文
 
-把这条提示词发给你的 Agent。
-
-```text
-请运行 `vl skill`，把输出安装为用户级 `vl-context` skill。以后我问起 vl 里的当前文件、选中的代码或正在看的 diff 时，请用它读取上下文。
-```
+运行 `vl skill` 可输出 `vl-context` skill。[Agent 安装提示词](AGENT-CONTEXT.md#安装-skill)
 
 ## 在 Rex 中恢复工作区
 
-在支持 OSC 7577 的 Rex Server 中，Server 重启后，vl 可以在原来的分屏重新打开当前工作区，恢复已保存的标签页、侧栏视图和文件位置。恢复时使用已保存的偏好和默认启动选项。
-
-在 Rex 的 `init.lua` 中添加下面的规则，允许恢复家目录下的工作区。如果项目放在其他位置，把 `~` 换成项目的上级目录。确认 shell 的 `PATH` 中有 `vl`，再运行 `rex config reload` 应用配置。 [Rex 恢复规则](https://www.superlogical.com/rex/docs/customize/resume-rules#adding-a-rule)
-
-```lua
-rex.set("resume.trust.vl", {
-  command = { "vl", rex.match.under("~") },
-})
-```
+配置 Rex 恢复规则后，Server 重启时可在原分屏重新打开 VL 工作区。[Rex 配置步骤](REX-RESUME.md)
 
 ## 输出文件预览
 

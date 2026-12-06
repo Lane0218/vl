@@ -18,4 +18,4 @@ The syntax-colored minimap appears on the right in color terminals when the edit
 ## Add previews and integrations
 
 - See [optional dependencies](INSTALL.md#optional-dependencies) for file icons and image previews.
-- [Set up Yazi](YAZI.md) to preview code and open files with VL.
+- [Agent context](AGENT-CONTEXT.md) · [Yazi previews and openers](YAZI.md) · [Rex workspace restore](REX-RESUME.md) · [GitHub pull requests](GITHUB-PULL-REQUESTS.md)

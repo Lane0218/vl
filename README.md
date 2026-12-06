@@ -96,10 +96,11 @@ Run `vl .` in your project directory.
 
 ## Documentation
 
-- [Use VL](docs/GETTING-STARTED.md) for browsing, Git review, editing, and connecting other tools.
+- [Use VL](docs/GETTING-STARTED.md) for browsing, Git review, and editing.
+- [Agent context](docs/AGENT-CONTEXT.md) · [Yazi previews and openers](docs/YAZI.md) · [Rex workspace restore](docs/REX-RESUME.md) · [GitHub pull requests](docs/GITHUB-PULL-REQUESTS.md)
 - [Command line](https://vl.foursmith.com/docs/cli) for startup options, file positions, and `vl preview`.
 - [Keyboard shortcuts](https://vl.foursmith.com/docs/shortcuts) for default bindings and customization.
-- [Configuration](https://vl.foursmith.com/docs/configuration) for themes, input methods, and integrations.
+- [Configuration](https://vl.foursmith.com/docs/configuration) for themes and input methods.
 
 ## Development
 

@@ -18,4 +18,4 @@
 ## 预览和集成
 
 - 文件图标和图片预览所需的工具见[可选依赖](INSTALL.md#可选依赖)。
-- [配置 Yazi](YAZI.md)，用 VL 预览代码和打开文件。
+- [Agent 上下文](AGENT-CONTEXT.md) · [Yazi 预览与打开](YAZI.md) · [Rex 工作区恢复](REX-RESUME.md) · [GitHub PR 审阅](GITHUB-PULL-REQUESTS.md)

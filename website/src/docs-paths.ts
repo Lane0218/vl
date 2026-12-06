@@ -48,7 +48,7 @@ export const docGroups = [
     ],
   },
   {
-    label: { en: "Setup", "zh-CN": "设置与集成" },
+    label: { en: "Setup", "zh-CN": "设置" },
     pages: [
       {
         key: "configuration",
@@ -56,8 +56,8 @@ export const docGroups = [
         file: "CONFIGURATION.md",
         title: { en: "Configure VL", "zh-CN": "VL 配置" },
         description: {
-          en: "Configure themes, keys, input methods, and integrations.",
-          "zh-CN": "设置主题、键位、输入法和集成。",
+          en: "Configure themes, keys, and input methods.",
+          "zh-CN": "设置主题、键位和输入法。",
         },
       },
       {
@@ -80,14 +80,49 @@ export const docGroups = [
           "zh-CN": "在 VL 回到键盘导航时自动切换输入法。",
         },
       },
+    ],
+  },
+  {
+    label: { en: "Integrations", "zh-CN": "集成" },
+    pages: [
+      {
+        key: "agentContext",
+        slug: "agent-context",
+        file: "AGENT-CONTEXT.md",
+        title: { en: "Agent context", "zh-CN": "Agent 上下文" },
+        description: {
+          en: "Let your coding agent read the current file, selection, or diff in VL.",
+          "zh-CN": "让编程 Agent 读取 VL 中的当前文件、选区或 Diff。",
+        },
+      },
       {
         key: "yazi",
         slug: "yazi",
         file: "YAZI.md",
-        title: { en: "Yazi integration", "zh-CN": "Yazi 集成" },
+        title: { en: "Yazi previews and openers", "zh-CN": "Yazi 预览与打开" },
         description: {
           en: "Set up VL to preview code and open text files from Yazi.",
           "zh-CN": "在 Yazi 中用 VL 预览代码并打开文本文件。",
+        },
+      },
+      {
+        key: "rexResume",
+        slug: "rex-resume",
+        file: "REX-RESUME.md",
+        title: { en: "Rex workspace restore", "zh-CN": "Rex 工作区恢复" },
+        description: {
+          en: "Restore your VL workspace in the same Rex pane after a server restart.",
+          "zh-CN": "Rex Server 重启后，在原分屏恢复 VL 工作区。",
+        },
+      },
+      {
+        key: "githubPullRequests",
+        slug: "github-pull-requests",
+        file: "GITHUB-PULL-REQUESTS.md",
+        title: { en: "GitHub pull requests", "zh-CN": "GitHub PR 审阅" },
+        description: {
+          en: "Sign in with GitHub CLI and browse pull request diffs in VL.",
+          "zh-CN": "通过 GitHub CLI 登录，在 VL 中查看 PR 的 Diff。",
         },
       },
     ],

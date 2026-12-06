@@ -96,10 +96,11 @@ make build
 
 ## 文档
 
-- [使用 VL](docs/zh.CN/GETTING-STARTED.md)，按任务查找浏览、Git 审阅、编辑和集成的用法。
+- [使用 VL](docs/zh.CN/GETTING-STARTED.md)，按任务查找浏览、Git 审阅和编辑的用法。
+- [Agent 上下文](docs/zh.CN/AGENT-CONTEXT.md) · [Yazi 预览与打开](docs/zh.CN/YAZI.md) · [Rex 工作区恢复](docs/zh.CN/REX-RESUME.md) · [GitHub PR 审阅](docs/zh.CN/GITHUB-PULL-REQUESTS.md)
 - [命令行](https://vl.foursmith.com/zh-CN/docs/cli)涵盖启动参数、文件定位和 `vl preview`。
 - [键盘快捷键](https://vl.foursmith.com/zh-CN/docs/shortcuts)列出默认键位和自定义方法。
-- [VL 配置](https://vl.foursmith.com/zh-CN/docs/configuration)涵盖主题、输入法和集成。
+- [VL 配置](https://vl.foursmith.com/zh-CN/docs/configuration)涵盖主题和输入法。
 
 ## 开发
 

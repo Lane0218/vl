@@ -32,23 +32,11 @@ Diff positions give the source file line and side, `base` or `target`. Coordinat
 
 ### Use context in an agent
 
-Paste this prompt into your agent.
-
-```text
-Run `vl skill` and install its output as the user-level `vl-context` skill. Use it when I ask about the current file, selected code, or diff in vl.
-```
+Run `vl skill` to print the `vl-context` skill. [Agent installation prompt](AGENT-CONTEXT.md#install-the-skill)
 
 ## Resume a workspace in Rex
 
-On a Rex Server that supports OSC 7577, vl can reopen the current workspace in the same pane after the server restarts. vl restores saved tabs, the selected sidebar view, and file positions. The resumed process uses saved preferences and default startup options.
-
-Add this rule to your Rex `init.lua` to allow workspaces under your home directory. For projects stored elsewhere, use their parent directory in place of `~`. Make sure `vl` is on your shell's `PATH`, then run `rex config reload`. [Rex resume rules](https://www.superlogical.com/rex/docs/customize/resume-rules#adding-a-rule)
-
-```lua
-rex.set("resume.trust.vl", {
-  command = { "vl", rex.match.under("~") },
-})
-```
+Set up a Rex resume rule to reopen a VL workspace in the same pane after a server restart. [Rex setup](REX-RESUME.md)
 
 ## Print a file preview
 

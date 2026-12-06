@@ -33,7 +33,7 @@ Select or open the file and run **Show File History** from `Ctrl+P`. Move throug
 
 ### Review a pull request
 
-[Install GitHub CLI](INSTALL.md#optional-dependencies) and run `gh auth login`. Open a workspace with a GitHub remote, press `Ctrl+5`, and select a PR to browse its file diffs.
+In a workspace with a GitHub remote, press `Ctrl+5` and select a PR to browse its file diffs. [GitHub CLI setup](GITHUB-PULL-REQUESTS.md)
 
 ## Edit and preview files
 
@@ -45,15 +45,15 @@ Select or open the file and run **Show File History** from `Ctrl+P`. Move throug
 
 ### Send a selection to an Agent
 
-Ask your agent to install the skill printed by `vl skill`. With VL open, the agent can read the current file, selection, or diff, including unsaved selected text. [Copy the installation prompt](CLI.md#use-context-in-an-agent)
+Ask your agent about the file, selection, or diff you have open in VL. [Copy the installation prompt](AGENT-CONTEXT.md#install-the-skill)
 
 ### Preview files in Yazi
 
-Use `vl preview` to print highlighted text from a script, or set up the [Yazi plugin](YAZI.md) to preview files as you browse. [Preview command options](CLI.md#print-a-file-preview)
+Preview highlighted code as you browse, then open the file in VL for a closer look. [Yazi setup](YAZI.md)
 
 ### Restore a workspace in Rex
 
-Allow VL in [Rex’s resume rules](CLI.md#resume-a-workspace-in-rex) to reopen the workbench in the same pane with its tabs and file positions after a server restart.
+Reopen the workbench in the same pane with its tabs and file positions after a Rex Server restart. [Rex setup](REX-RESUME.md)
 
 ## Customize VL
 

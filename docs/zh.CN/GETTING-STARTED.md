@@ -33,7 +33,7 @@ vl .
 
 ### 审阅 PR
 
-[安装 GitHub CLI](INSTALL.md#可选依赖) 并运行 `gh auth login`。在有 GitHub 远程地址的工作区按 `Ctrl+5`，选择 PR 后就能查看各文件的 Diff。
+在有 GitHub 远程地址的工作区按 `Ctrl+5`，选择 PR 后就能查看各文件的 Diff。[GitHub CLI 配置](GITHUB-PULL-REQUESTS.md)
 
 ## 编辑和预览文件
 
@@ -45,15 +45,15 @@ vl .
 
 ### 把选区交给 Agent
 
-让 Agent 安装 `vl skill` 输出的 skill。VL 打开时，Agent 就能读取当前文件、选区或 Diff，包括未保存的选中文本。[复制安装提示词](CLI.md#在-agent-中使用上下文)
+直接问 Agent 你在 VL 中打开的文件、选区或 Diff。[复制安装提示词](AGENT-CONTEXT.md#安装-skill)
 
 ### 在 Yazi 中预览
 
-用 `vl preview` 输出带语法高亮的文本，或者安装 [Yazi 插件](YAZI.md)，边浏览边预览代码。[预览命令选项](CLI.md#输出文件预览)
+浏览文件时预览带语法高亮的代码，也可以直接用 VL 打开文件。[Yazi 配置](YAZI.md)
 
 ### 用 Rex 恢复工作区
 
-在 [Rex 恢复规则](CLI.md#在-rex-中恢复工作区)中允许 VL，Server 重启后就能在原分屏恢复工作区、标签页和文件位置。
+Rex Server 重启后，在原分屏恢复工作区、标签页和文件位置。[Rex 配置](REX-RESUME.md)
 
 ## 自定义 VL
 
