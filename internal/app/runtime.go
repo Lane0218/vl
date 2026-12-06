@@ -5,6 +5,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/foursmith/vl/internal/config"
 	gitservice "github.com/foursmith/vl/internal/git"
 )
 
@@ -17,6 +18,9 @@ type Runtime struct {
 	inputMethod     inputMethodSwitcher
 	resumeToken     string
 	imageFrame      atomic.Pointer[nativeImageFrame]
+	contextShare    *config.ContextShare
+	contextActivity int64
+	contextQueued   bool
 }
 
 type workspaceResult struct {
@@ -35,6 +39,10 @@ func (r *Runtime) View() tea.View {
 	return view
 }
 func (r *Runtime) Init() tea.Cmd {
+	if r.contextShare != nil {
+		r.contextActivity = time.Now().UnixNano()
+		r.publishContext()
+	}
 	return workspaceCommand(r.generation, tea.Batch(r.current.Init(), r.current.prepareImageUploads(), r.reportResume(),
 		r.inputMethod.update(r.current, r.current.wantsEnglishInput())))
 }
@@ -53,6 +61,10 @@ func (r *Runtime) Filter(_ tea.Model, msg tea.Msg) tea.Msg {
 	}
 	if retired, ok := msg.(imageRetirementMsg); ok {
 		return r.current.imageRetirementMessage(retired)
+	}
+	if _, publish := msg.(publishContextMsg); publish {
+		r.publishContext()
+		return nil
 	}
 	return msg
 }
@@ -116,6 +128,9 @@ func (r *Runtime) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if _, resumed := msg.(tea.ResumeMsg); resumed {
 		cmd = tea.Batch(cmd, r.reportResume())
+	}
+	if r.contextShare != nil {
+		cmd = tea.Batch(cmd, r.updateSharedContext(msg))
 	}
 	return r, workspaceCommand(r.generation, tea.Batch(cmd, r.current.prepareImageUploads(), expireFeedback, inputMethod))
 }

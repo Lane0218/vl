@@ -149,22 +149,34 @@ func (m *Model) diffSelectedRange(i int, right bool) diffRange {
 }
 
 func (m *Model) diffSelectedText() string {
+	var lines []string
+	for line, columns := range m.selectedDiffLines {
+		lines = append(lines, columns.text(line))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (r diffRange) text(line *diff.Line) string {
+	code := []rune(codeLine(line))
+	return string(code[min(r.start, len(code)):min(r.end, len(code))])
+}
+
+func (m *Model) selectedDiffLines(yield func(*diff.Line, diffRange) bool) {
 	s := m.diffSelection
 	if !s.active {
-		return ""
+		return
 	}
 	a, b := s.bounds()
-	var lines []string
 	for i := a.row; i <= b.row && i < len(m.diffRows); i++ {
 		line := m.selectionLine(i, s.right)
 		if line == nil || line.Kind != diff.Context && line.Kind != diff.Added && line.Kind != diff.Deleted {
 			continue
 		}
-		code := []rune(codeLine(line))
-		r := m.diffSelectedRange(i, s.right)
-		lines = append(lines, string(code[min(r.start, len(code)):min(r.end, len(code))]))
+		columns := m.diffSelectedRange(i, s.right)
+		if !yield(line, columns) {
+			return
+		}
 	}
-	return strings.Join(lines, "\n")
 }
 
 func (m *Model) stopTextDrag() {

@@ -10,7 +10,7 @@
 | `vl path/to/file` | Open a single file in the editor. |
 | `vl path/to/file:42:8` | Open a file at line 42, column 8. Line and column numbers start at 1, and the column is optional. |
 
-Put options before the path. Quote paths containing spaces, such as `vl "my project"`. Use `vl -- preview` to open a file or folder named `preview`.
+Put options before the path. Quote paths containing spaces, such as `vl "my project"`. Put `--` before a path that matches a subcommand name, as in `vl -- skill`.
 
 ## Startup options
 
@@ -21,6 +21,22 @@ Put options before the path. Quote paths containing spaces, such as `vl "my proj
 | `--lang en`, `--lang zh-CN` | Set and save the interface language. VL uses English until you choose a language. |
 | `--icons=false` | Use plain-text icons when you haven’t selected a Nerd Font. |
 | `--theme ID` | Start with a bundled or previously imported theme, such as `dark_modern` or `light_modern`. |
+
+## Read editor context
+
+Open your workspace with `vl .`. Run `vl context --json` from another terminal in the same workspace to retrieve the active view, cursor, selected text, and tabs. The selection comes from the editor buffer and includes unsaved text. Selections over 16 KiB are truncated and marked with `truncated: true`.
+
+The command selects the deepest open workspace containing your current directory. Use `vl context --workspace /path/to/project --json` to select a specific workspace. When the same workspace is open in multiple vl instances, the command reads the one you interacted with most recently.
+
+Diff positions give the source file line and side, `base` or `target`. Coordinates start at 1, and a selection ends just after its last character. File paths are relative to the workspace when possible.
+
+### Use context in an agent
+
+Paste this prompt into your agent.
+
+```text
+Run `vl skill` and install its output as the user-level `vl-context` skill. Use it when I ask about the current file, selected code, or diff in vl.
+```
 
 ## Resume a workspace in Rex
 

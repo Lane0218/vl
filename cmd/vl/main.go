@@ -29,6 +29,8 @@ const usage = `A VSCode-like terminal workbench with Vim-like keybindings.
 Usage:
   vl [options] [folder|file[:line[:column]]]
   vl preview [options] file
+  vl context [--workspace DIR] [--json]
+  vl skill
 
 Open a folder in the workspace viewer or a file in the editor.
 A new file is created when you edit and save it.
@@ -42,7 +44,7 @@ Options:
   --icons=false     Use plain-text icons instead of Nerd Font glyphs
   --theme ID        Use a bundled or imported theme (e.g. dark_modern)
 
-Run 'vl preview --help' for preview options.
+Run a subcommand with '--help' for details.
 `
 
 func main() {
@@ -51,8 +53,15 @@ func main() {
 	if !term.IsTerminal(os.Stdout.Fd()) {
 		resumeToken = ""
 	}
-	if len(os.Args) > 1 && os.Args[1] == "preview" {
-		os.Exit(runPreview(os.Args[2:], os.Stdout, os.Stderr))
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "preview":
+			os.Exit(runPreview(os.Args[2:], os.Stdout, os.Stderr))
+		case "context":
+			os.Exit(runContext(os.Args[2:], os.Stdout, os.Stderr))
+		case "skill":
+			os.Exit(runSkill(os.Args[2:], os.Stdout, os.Stderr))
+		}
 	}
 	flags := flag.NewFlagSet("vl", flag.ContinueOnError)
 	displayLanguage := flags.String("lang", "", "")
@@ -275,6 +284,17 @@ func runProgram(ctx context.Context, m *app.Model, switchWorkspace func(*app.Mod
 	}
 	runtime := app.NewRuntime(m, switchWorkspace)
 	runtime.SetResumeToken(resumeToken)
+	share, shareErr := config.NewContextShare()
+	if shareErr != nil {
+		fmt.Fprintln(os.Stderr, "Share context:", shareErr)
+	} else {
+		runtime.SetContextShare(share)
+		defer func() {
+			if err := share.Close(); err != nil {
+				fmt.Fprintln(os.Stderr, "Share context:", err)
+			}
+		}()
+	}
 	defer func() {
 		current := runtime.Current()
 		fmt.Fprint(os.Stdout, current.ImageCleanupSequence()+current.ThemeNotificationRestoreSequence())
