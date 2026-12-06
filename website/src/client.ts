@@ -13,9 +13,6 @@ enableSiteTheme()
 const search = document.querySelector<HTMLElement>("[data-doc-search]")
 if (search) prepareDocSearch(search)
 
-const docsMenu = document.querySelector<HTMLElement>("[data-docs-menu]")
-if (docsMenu) prepareDocsMenu(docsMenu)
-
 const article = document.querySelector<HTMLElement>("article.doc-body")
 if (article?.querySelector("[data-copy-code]")) {
   void import("./code-copy").then(({ createCodeCopyHandler }) => {
@@ -56,39 +53,6 @@ function prepareDocSearch(container: HTMLElement) {
       loading = false
       button.removeAttribute("aria-busy")
       status.textContent = status.dataset.searchUnavailable ?? ""
-    })
-  }
-}
-
-function prepareDocsMenu(container: HTMLElement) {
-  const link = container.querySelector("a")!
-  let loading = false
-
-  link.setAttribute("aria-haspopup", "menu")
-  link.addEventListener("click", (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-    event.preventDefault()
-    openMenu()
-  })
-  link.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== " ") return
-    event.preventDefault()
-    openMenu(event.key === " " ? undefined : event.key)
-  })
-
-  function openMenu(key?: "ArrowDown" | "ArrowUp") {
-    if (loading) return
-    loading = true
-    link.setAttribute("aria-busy", "true")
-    void import("./docs-menu").then(({ mountDocsMenu }) => {
-      const trigger = mountDocsMenu(container, locale)
-      trigger.focus({ preventScroll: true })
-      if (key) trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
-      else trigger.click()
-    }, () => {
-      loading = false
-      link.removeAttribute("aria-busy")
-      location.assign(link.href)
     })
   }
 }

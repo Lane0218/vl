@@ -16,6 +16,8 @@
 <p><strong>在终端里像用 VS Code 一样读代码、审阅 Git 改动，顺手改几行。</strong></p>
 </div>
 
+[浏览和搜索代码](docs/zh.CN/GETTING-STARTED.md#浏览和搜索代码) · [审阅 Git 改动](docs/zh.CN/GETTING-STARTED.md#审阅-git-改动) · [编辑和预览文件](docs/zh.CN/GETTING-STARTED.md#编辑和预览文件) · [和其他工具一起用](docs/zh.CN/GETTING-STARTED.md#和其他工具一起用)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./website/src/assets/browse-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="./website/src/assets/browse-light.webp">
@@ -41,14 +43,6 @@
 ```sh
 brew install foursmith/tap/vl
 ```
-
-在 macOS 上，用以下命令安装可选工具和 Nerd Font。
-
-```sh
-brew install git ripgrep gh resvg font-jetbrains-mono-nerd-font
-```
-
-在终端的字体设置中选用 **JetBrainsMono Nerd Font Mono** 来显示文件图标。要审阅 GitHub PR，再运行 `gh auth login`。Markdown 中的远程图片可以用 macOS 自带的 `curl` 加载。
 
 ### Nix
 
@@ -98,19 +92,11 @@ make build
 
 ## 快速上手
 
-在项目目录下运行 `vl .`，打开工作台。
-
-在终端字体设置中选用 Nerd Font 来显示文件图标，也可以运行 `vl --icons=false .` 使用纯文本图标。
-
-文本文件默认以 **Vim 普通模式（Normal）** 打开。按 `i` 开始输入，按 `Esc` 返回普通模式。想关闭 Vim 键位，按 `Ctrl+P` 打开命令面板，选择「切换 Vim 模式」（**Toggle Vim Mode**）。
-
-- `Ctrl+G` 按文件名或路径找文件。
-- `Ctrl+Shift+F` 搜索工作区里的文件内容。
-- `Ctrl+3` 在 Git 仓库中打开「更改」视图。
+在项目目录下运行 `vl .`。
 
 ## 文档
 
-- [快速上手](https://vl.foursmith.com/zh-CN/docs/)涵盖浏览代码和审阅 Git 改动。
+- [使用 VL](docs/zh.CN/GETTING-STARTED.md)，按任务查找浏览、Git 审阅、编辑和集成的用法。
 - [命令行](https://vl.foursmith.com/zh-CN/docs/cli)涵盖启动参数、文件定位和 `vl preview`。
 - [键盘快捷键](https://vl.foursmith.com/zh-CN/docs/shortcuts)列出默认键位和自定义方法。
 - [VL 配置](https://vl.foursmith.com/zh-CN/docs/configuration)涵盖主题、输入法和集成。

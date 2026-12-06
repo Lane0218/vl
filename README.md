@@ -16,6 +16,8 @@
 <p><strong>Read code, review Git diffs, and make quick edits right in your terminal, just like in VS Code.</strong></p>
 </div>
 
+[Browse and search code](docs/GETTING-STARTED.md#browse-and-search-code) · [Review Git changes](docs/GETTING-STARTED.md#review-git-changes) · [Edit and preview](docs/GETTING-STARTED.md#edit-and-preview-files) · [Connect other tools](docs/GETTING-STARTED.md#connect-other-tools)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./website/src/assets/browse-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="./website/src/assets/browse-light.webp">
@@ -41,14 +43,6 @@
 ```sh
 brew install foursmith/tap/vl
 ```
-
-On macOS, install the optional tools and a Nerd Font with this command.
-
-```sh
-brew install git ripgrep gh resvg font-jetbrains-mono-nerd-font
-```
-
-Select **JetBrainsMono Nerd Font Mono** in your terminal’s font settings to display file icons. For GitHub pull requests, run `gh auth login`. The built-in macOS `curl` can load remote images in Markdown.
 
 ### Nix
 
@@ -98,19 +92,11 @@ See the [optional dependencies](https://vl.foursmith.com/docs/install#optional-d
 
 ## Quickstart
 
-Run `vl .` in your project directory to open the workbench.
-
-Select a Nerd Font in your terminal to display file icons, or run `vl --icons=false .` to use plain-text icons.
-
-Text files open in **Vim Normal mode** by default. Press `i` to type and `Esc` to return to Normal mode. To turn off Vim keybindings, press `Ctrl+P` and run **Preferences: Toggle Vim Mode**.
-
-- `Ctrl+G` finds a file by name or path.
-- `Ctrl+Shift+F` searches file contents across the workspace.
-- `Ctrl+3` opens the Changes view in a Git repository.
+Run `vl .` in your project directory.
 
 ## Documentation
 
-- [Quickstart](https://vl.foursmith.com/docs/) for browsing code and reviewing Git changes.
+- [Use VL](docs/GETTING-STARTED.md) for browsing, Git review, editing, and connecting other tools.
 - [Command line](https://vl.foursmith.com/docs/cli) for startup options, file positions, and `vl preview`.
 - [Keyboard shortcuts](https://vl.foursmith.com/docs/shortcuts) for default bindings and customization.
 - [Configuration](https://vl.foursmith.com/docs/configuration) for themes, input methods, and integrations.

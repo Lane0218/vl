@@ -18,11 +18,3 @@ export function SearchTriggerContent(props: { label: string; shortcut?: JSX.Elem
     </>
   )
 }
-
-export function ChevronDown() {
-  return (
-    <svg class="size-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="m3 4.5 3 3 3-3" />
-    </svg>
-  )
-}

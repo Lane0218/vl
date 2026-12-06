@@ -82,7 +82,7 @@ Use `h` / `←` to select the parent without changing its fold state. Use `l` / 
 
 File operations act on one entry at a time, including its children if it is a folder. Save the source file before copying. Paste stays within the workspace, protects existing destinations, skips `.git`, and rejects symlinks and special files.
 
-In the outline or timeline, `j` / `k` select a row, `Enter` / `l` / `→` jump to the heading or keep the history diff, `h` / `←` collapse the panel, and `Esc` returns focus to the tree. Expanding either panel collapses the other. The file menu and command palette also offer **View File History**.
+In the outline or timeline, `j` / `k` select a row, `Enter` / `l` / `→` jump to the heading or keep the history diff, `h` / `←` collapse the panel, and `Esc` returns focus to the tree. Expanding either panel collapses the other. The file menu and command palette also offer **Show File History**.
 
 ### Changes
 

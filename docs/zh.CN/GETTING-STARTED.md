@@ -1,33 +1,60 @@
-# 快速上手
+# 使用 VL
 
-[安装 VL](INSTALL.md)。要显示文件图标，请安装 [Nerd Font](https://github.com/ryanoasis/nerd-fonts) 并在终端的字体设置中选用它。其他功能所需的工具见[可选依赖](INSTALL.md#可选依赖)。
-
-在终端进入项目目录，运行以下命令。
+[安装 VL](INSTALL.md) 后，在项目目录下运行以下命令。
 
 ```sh
 vl .
 ```
 
-如果终端还没选用 Nerd Font，可以用 `vl --icons=false .` 显示纯文本图标。更多启动参数、文件定位和预览用法见[命令行参考](CLI.md)。
+如果终端字体缺少[文件图标](INSTALL.md#可选依赖)，用 `vl --icons=false .` 显示纯文本图标。
 
-**文本文件默认以 Vim 普通模式（Normal）打开。** 按 `i` 开始输入，按 `Esc` 回到普通模式。想关闭 Vim 键位，按 `Ctrl+P`，运行「首选项：切换 Vim 模式」。
-
-1. 在文件树里选一个文件即可预览，按 Enter 把它保留为独立标签页。
-2. 按 `Ctrl+G`，用文件名或路径找另一个文件。
-3. 如果当前 Git 仓库有改动，按 `Ctrl+3`，选一个改过的文件查看差异。
-
-按 `Ctrl+P` 查找操作，按 `Ctrl+Q` 退出。
+按 `Ctrl+P` 查找操作，按 `F7` 查看当前项的菜单，按 `Ctrl+Q` 退出。
 
 ## 浏览和搜索代码
 
-- 按 `Ctrl+1` 打开文件树，用 `j`、`k` 移动并预览文件。阅读 Markdown 时，可以用大纲跳到标题。
-- 按 `Ctrl+G` 输入文件名或路径。加上 `:行号[:列号]` 就能直接定位，例如 `main.go:42:8`。在文件选择器中按 `F4` 切换是否显示被忽略的文件。
-- 按 `Ctrl+F` 查找当前文件，或按 `Ctrl+Shift+F` 搜索工作区。工作区搜索也会查找未保存的改动。打开「搜索详情」可以筛选文件，[安装 ripgrep](https://github.com/BurntSushi/ripgrep) 可以加快搜索。结果导航和替换操作见[查找和替换](KEYBINDINGS.md#查找和替换)。
+- **预览文件。** 按 `Ctrl+1` 打开资源管理器，用 `j`、`k` 移动，在同一个标签页里预览文件，按 `Enter` 保留当前文件。用 `Ctrl+R` 切换最近打开的工作区。
+- **跳到指定行。** 按 `Ctrl+G` 输入文件名或路径，例如 `main.go:42:8`。在文件选择器里按 `F4` 可显示被忽略的文件。
+- **搜索未保存的改动。** 用 `Ctrl+F` 查找当前文件，用 `Ctrl+Shift+F` 搜索整个工作区，包括未保存的内容。展开「搜索详情」可以筛选文件。[查找和替换](KEYBINDINGS.md#查找和替换)
+- **浏览长文件。** 点击缩略图跳转，或拖动视口滚动。读 Markdown 时，在资源管理器里按 `o` 进入大纲，选中标题后按 `Enter` 跳转。[缩略图设置](CONFIGURATION.md#编辑配置) · [大纲快捷键](KEYBINDINGS.md#资源管理器)
 
 ## 审阅 Git 改动
 
-1. 在 Git 仓库中按 `Ctrl+3` 打开「更改」，选择文件后按 `F2` 把焦点移到 Diff。
-2. 按 `[`、`]` 在修改块之间跳转。按 `F7` 打开 Diff 菜单，可以切换内联和并排视图。
-3. 在未暂存的 Diff 里按 `s` 暂存当前修改块，在已暂存的 Diff 里按 `s` 取消暂存。使用 Vim 键位时，可以先按 `V` 选中要操作的行。
+按 `Ctrl+3`，选一个改动文件，再按 `F2` 把焦点移到 Diff。用 `[`、`]` 在改动块之间跳转，在可视模式之外按 `Enter` 展开未改动的上下文，或按 `F7` 切换内联和并排视图。[Diff 编辑器快捷键](KEYBINDINGS.md#diff-编辑器)
 
-按 `Ctrl+4` 查看提交历史。要审阅 GitHub PR，先[安装 GitHub CLI](https://cli.github.com/)并运行 `gh auth login`，再在有 GitHub 远程地址的仓库中按 `Ctrl+5`。更多操作见 [Diff 编辑器快捷键](KEYBINDINGS.md#diff-编辑器)。
+### 暂存文件里的几行改动
+
+1. 打开未暂存的 Diff，移到要暂存的第一条改动行。
+2. 用 Vim 键位时，按 `V` 再用 `j`、`k` 扩展选区，也可以用鼠标拖选。
+3. 按 `s` 暂存选中的改动，其余改动仍留在未暂存区。
+
+### 查看文件历史
+
+选中或打开文件，按 `Ctrl+P` 运行「查看文件历史」。在时间线里选中提交，可以预览该文件当时的改动。要看整个仓库的提交历史，按 `Ctrl+4`。
+
+### 审阅 PR
+
+[安装 GitHub CLI](INSTALL.md#可选依赖) 并运行 `gh auth login`。在有 GitHub 远程地址的工作区按 `Ctrl+5`，选择 PR 后就能查看各文件的 Diff。
+
+## 编辑和预览文件
+
+- **打开文件直接改。** 用 `vl main.go:42:8` 跳到指定行列。文本文件默认进入 Vim 普通模式，按 `i` 开始编辑，按 `Esc` 返回普通模式，按 `Ctrl+S` 保存。想关闭 Vim 键位，可以在 `Ctrl+P` 里运行「首选项：切换 Vim 模式」。[文字编辑快捷键](KEYBINDINGS.md#文字编辑) · [Vim 指南](VIM.md)
+- **用 Vim 键位跳转和编辑。** 用 `f` 触发 [Flash](VIM.md#flash)，按 `za` 切换[折叠](VIM.md#折叠)，或用 `cs"'` 把外层双引号换成单引号。[Surround](VIM.md#surround)
+- **查看图片。** 在资源管理器打开图片，用 `+`、`-` 缩放，按 `0` 适应窗口。支持图形协议的终端也可以内嵌显示 Markdown 图片。[图片预览操作](KEYBINDINGS.md#图片预览) · [可选依赖](INSTALL.md#可选依赖)
+
+## 和其他工具一起用
+
+### 把选区交给 Agent
+
+让 Agent 安装 `vl skill` 输出的 skill。VL 打开时，Agent 就能读取当前文件、选区或 Diff，包括未保存的选中文本。[复制安装提示词](CLI.md#在-agent-中使用上下文)
+
+### 在 Yazi 中预览
+
+用 `vl preview` 输出带语法高亮的文本，或者安装 [Yazi 插件](YAZI.md)，边浏览边预览代码。[预览命令选项](CLI.md#输出文件预览)
+
+### 用 Rex 恢复工作区
+
+在 [Rex 恢复规则](CLI.md#在-rex-中恢复工作区)中允许 VL，Server 重启后就能在原分屏恢复工作区、标签页和文件位置。
+
+## 自定义 VL
+
+[主题和界面布局](CONFIGURATION.md) · [修改快捷键](KEYBINDINGS.md#目前支持以下快捷键自定义) · [中文分词](CHINESE-WORD-SEGMENTATION.md) · [自动切换输入法](INPUT-METHOD.md)

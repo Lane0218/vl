@@ -1,7 +1,7 @@
 import { useLocation } from "@tanstack/solid-router"
 import logo from "../../assets/logo.svg?url"
 import { docs, repository } from "./docs-paths"
-import { ChevronDown, SearchTriggerContent } from "./header-parts"
+import { SearchTriggerContent } from "./header-parts"
 import { localizedPath, locales, type Locale } from "./locales"
 
 export function SiteHeader(props: { locale: Locale; gutter?: "landing-gutter" }) {
@@ -20,14 +20,8 @@ export function SiteHeader(props: { locale: Locale; gutter?: "landing-gutter" })
         </a>
         <nav class="col-span-2 row-start-2 flex items-center justify-between gap-3 text-sm font-medium text-muted sm:col-start-2 sm:col-span-1 sm:row-start-1 sm:justify-start sm:gap-5" aria-label={labels.navigation}>
           <a class="site-link" href={pages.install.path}>{pages.install.title}</a>
-          <a class="site-link" href={pages.usage.path}>{pages.usage.title}</a>
+          <a class="site-link" href={pages.usage.path}>{labels.docs}</a>
           <a class="site-link" href={pages.shortcuts.path}>{labels.shortcuts}</a>
-          <div data-docs-menu="">
-            <a class="flex items-center gap-1 hover:text-accent" href={pages.usage.path}>
-              {labels.docs}
-              <ChevronDown />
-            </a>
-          </div>
         </nav>
         <div class="col-start-2 row-start-1 flex items-center justify-self-end gap-0.5 sm:col-start-3 sm:gap-1">
           <div class="h-9 w-8 sm:w-9 md:w-52" data-doc-search="">

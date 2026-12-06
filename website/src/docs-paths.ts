@@ -29,10 +29,10 @@ export const docGroups = [
         key: "usage",
         slug: "",
         file: "GETTING-STARTED.md",
-        title: { en: "Quickstart", "zh-CN": "快速上手" },
+        title: { en: "Use VL", "zh-CN": "使用 VL" },
         description: {
-          en: "Open the VL workbench, find files, and review Git changes.",
-          "zh-CN": "打开 VL 工作台，查找文件并审阅 Git 改动。",
+          en: "Browse a workspace, review Git changes, edit files, and connect VL to other tools.",
+          "zh-CN": "浏览工作区、审阅 Git 改动、编辑文件，以及在其他工具中使用 VL。",
         },
       },
       {
@@ -48,7 +48,7 @@ export const docGroups = [
     ],
   },
   {
-    label: { en: "Configuration", "zh-CN": "配置" },
+    label: { en: "Setup", "zh-CN": "设置与集成" },
     pages: [
       {
         key: "configuration",
