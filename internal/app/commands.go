@@ -27,7 +27,7 @@ func (m *Model) actions() []action {
 	statusTarget := m.statusRepository()
 	sync, publish, openGitHub := m.syncRepository, m.publishBranch, m.openGitHub
 	if m.snapshot.NoRepository {
-		if target == "" {
+		if !m.sidebar || target == "" {
 			target = statusTarget
 		}
 		statusTarget = target

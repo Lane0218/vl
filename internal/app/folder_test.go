@@ -115,6 +115,31 @@ func TestFolderShowsChildRepositoriesAndTargetsTheirIndexes(t *testing.T) {
 	if got := git(differentWorktree, "log", "-1", "--format=%s"); got != "Initial other" {
 		t.Fatalf("linked worktree HEAD = %q", got)
 	}
+
+	selectRepository(t, m, projects[0])
+	drain(t, m, m.openFile("other/file.txt"))
+	for _, tc := range []struct {
+		source, target string
+	}{
+		{"editor", projects[1]},
+		{"sidebar", projects[0]},
+	} {
+		if tc.source == "sidebar" {
+			selectRepository(t, m, tc.target)
+		}
+		drain(t, m, press(m, "ctrl+p"))
+		m.input.SetValue(">git.branch")
+		drain(t, m, press(m, "enter"))
+		if m.modal != "branch" {
+			t.Fatalf("%s command palette did not open the branch dialog", tc.source)
+		}
+		branch := "from-" + tc.source
+		m.input.SetValue(branch)
+		drain(t, m, press(m, "enter"))
+		if got := git(tc.target, "branch", "--show-current"); got != branch {
+			t.Fatalf("%s command palette left %q on %q, want %q", tc.source, tc.target, got, branch)
+		}
+	}
 	if _, err := os.Stat(filepath.Join(root, ".git")); !os.IsNotExist(err) {
 		t.Fatalf("workspace root gained a Git marker: %v", err)
 	}
