@@ -19,7 +19,7 @@ type autoFetchState struct {
 }
 
 func (m *Model) startAutoFetch() tea.Cmd {
-	if m.autoFetch.next.IsZero() || time.Now().Before(m.autoFetch.next) ||
+	if m.snapshot.NoRepository || m.autoFetch.next.IsZero() || time.Now().Before(m.autoFetch.next) ||
 		m.terminalBlurred || m.busy || m.openingRepository || m.nextRepository != nil || m.autoFetch.done != nil {
 		return nil
 	}

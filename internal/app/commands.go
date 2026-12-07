@@ -24,13 +24,27 @@ func (m *Model) actions() []action {
 		return editorActions
 	}
 	target := m.selectedRepository()
+	statusTarget := m.statusRepository()
+	sync, publish, openGitHub := m.syncRepository, m.publishBranch, m.openGitHub
+	if m.snapshot.NoRepository {
+		if target == "" {
+			target = statusTarget
+		}
+		statusTarget = target
+		sync = func() tea.Cmd { return m.syncRepositoryAt(target) }
+		publish = func() tea.Cmd { return m.publishBranchInRepository(target) }
+		openGitHub = func() tea.Cmd { return m.openGitHubAt(target) }
+	}
 	suffix := " · " + m.repositoryName(target)
 	stageTarget := target
 	if !m.sidebar && m.diffOpen && m.diffChange != nil {
 		stageTarget = m.diffRepository
 	}
 	stageSuffix := " · " + m.repositoryName(stageTarget)
-	var remoteTarget, stageAllKey, unstageAllKey, commitKey, stashKey, fetchKey, pullKey, pushKey string
+	var remoteTarget, branchTarget, stageAllKey, unstageAllKey, commitKey, stashKey, fetchKey, pullKey, pushKey string
+	if m.snapshot.NoRepository {
+		remoteTarget, branchTarget = target, target
+	}
 	if m.section == changes {
 		remoteTarget = target
 		if m.sidebar {
@@ -49,7 +63,7 @@ func (m *Model) actions() []action {
 		tabReason = m.tr("No active tab")
 	}
 	githubReason := ""
-	if m.repositoryState(m.statusRepository()).GitHubURL == "" {
+	if m.repositoryState(statusTarget).GitHubURL == "" {
 		githubReason = m.tr("No GitHub remote found")
 	}
 	historyPath := m.fileHistoryPath()
@@ -89,21 +103,21 @@ func (m *Model) actions() []action {
 		{"git.push", m.tr("Git: Push"), pushKey, "", func() tea.Cmd { return m.push(remoteTarget) }},
 		{"git.branch", m.tr("Git: Create Branch…"), "", "", func() tea.Cmd {
 			m.branchStart = ""
-			m.branchRepository = ""
+			m.branchRepository = branchTarget
 			m.prompt("branch", m.tr("Create and switch to branch"), "")
 			return nil
 		}},
-		{"git.checkout", m.tr("Git: Checkout to…"), "", "", func() tea.Cmd { return m.openBranchPicker("", "") }},
-		{"git.sync", m.tr("Git: Sync"), "", "", m.syncRepository},
-		{"git.publish", m.tr("Git: Publish Branch"), "", "", m.publishBranch},
-		{"github.open", m.tr("GitHub: Open Repository"), "", githubReason, m.openGitHub},
+		{"git.checkout", m.tr("Git: Checkout to…"), "", "", func() tea.Cmd { return m.openBranchPicker(branchTarget, "") }},
+		{"git.sync", m.tr("Git: Sync"), "", "", sync},
+		{"git.publish", m.tr("Git: Publish Branch"), "", "", publish},
+		{"github.open", m.tr("GitHub: Open Repository"), "", githubReason, openGitHub},
 		{"git.stash", m.tr("Git: Stash (Include Untracked)"), stashKey, "", func() tea.Cmd { return m.stash(target) }},
 		{"git.stashList", m.tr("Git: Manage Stashes…") + suffix, "", "", func() tea.Cmd { return m.openStashes(target) }},
 		{"git.stashModes", m.tr("Git: New Stash…") + suffix, "", "", func() tea.Cmd { return m.openStashModes(target) }},
 		{"file.keepOpen", m.tr("View: Keep Editor"), "", tabReason, m.keepTab},
 		m.commandAction(commandCloseAll, "View: Close All Editors", "", ""),
 	}
-	if m.snapshot.NoRepository {
+	if m.snapshot.NoRepository && target == "" {
 		reason := m.tr("This folder is not a Git repository")
 		if m.gitUnavailable {
 			reason = m.tr("Git is not available")
@@ -115,9 +129,9 @@ func (m *Model) actions() []action {
 				actions[i].disabled = reason
 			}
 		}
-		if m.canInitializeRepository() {
-			actions = append(actions, action{id: "git.init", label: m.tr("Git: Initialize Repository"), run: m.initializeRepository})
-		}
+	}
+	if m.canInitializeRepository() {
+		actions = append(actions, action{id: "git.init", label: m.tr("Git: Initialize Repository"), run: m.initializeRepository})
 	}
 	return append(editorActions, actions...)
 }
@@ -339,7 +353,7 @@ func (m *Model) updateModal(msg tea.KeyPressMsg) tea.Cmd {
 				m.notice = reason
 				return nil
 			}
-			return m.operation("Commit", func() (string, error) {
+			return m.operation(target, "Commit", func() (string, error) {
 				repo, err := m.repo.RepositoryAt(m.ctx, target)
 				if err != nil {
 					return "", err
@@ -381,8 +395,8 @@ func (m *Model) updateDialogInput(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-func (m *Model) operation(title string, run func() (string, error)) tea.Cmd {
-	if m.snapshot.NoRepository {
+func (m *Model) operation(repository, title string, run func() (string, error)) tea.Cmd {
+	if m.snapshot.NoRepository && repository == "" {
 		m.notice = m.tr("This folder is not a Git repository")
 		return nil
 	}
@@ -436,7 +450,7 @@ func (m *Model) gitOperationInRepository(target, title string, args ...string) t
 		m.notice = m.tr("Save or close edited files before this operation")
 		return nil
 	}
-	return m.operation(title, func() (string, error) {
+	return m.operation(target, title, func() (string, error) {
 		repo, err := m.repo.RepositoryAt(m.ctx, target)
 		if err != nil {
 			return "", err
@@ -566,7 +580,7 @@ func (m *Model) stageChanges(scope []gitservice.Change, unstage bool, title stri
 }
 
 func (m *Model) indexOperation(scope []gitservice.Change, unstage bool, title string, apply func() error) tea.Cmd {
-	if m.snapshot.NoRepository {
+	if m.snapshot.NoRepository && slices.ContainsFunc(scope, func(c gitservice.Change) bool { return c.Repository == "" }) {
 		m.notice = m.tr("This folder is not a Git repository")
 		return nil
 	}
@@ -660,7 +674,7 @@ func (m *Model) discardDiffLines(title string, selected func(*diff.Line) bool) t
 			m.notice = m.tr("Save or close edited files before discarding")
 			return nil
 		}
-		return m.operation("Discard", func() (string, error) {
+		return m.operation(c.Repository, "Discard", func() (string, error) {
 			return workspace.DiscardLines(m.ctx, c, source, selected)
 		})
 	})
@@ -748,7 +762,7 @@ func (m *Model) discardFile(c gitservice.Change, expectedDiff string) tea.Cmd {
 			m.notice = reason
 			return nil
 		}
-		return m.operation("Discard", func() (string, error) {
+		return m.operation(c.Repository, "Discard", func() (string, error) {
 			if expectedDiff != "" {
 				current, err := m.repo.Diff(m.ctx, c, false)
 				if err != nil {

@@ -281,9 +281,9 @@ func (m *Model) statusLayout() []statusSegment {
 			}
 			left = []statusSegment{{id: "editor", text: label}}
 		}
-	} else if !m.snapshot.NoRepository {
+	} else if !m.snapshot.NoRepository || m.statusRepository() != "" {
 		left = m.gitStatusSegments()
-	} else if !m.canInitializeRepository() {
+	} else if !m.canInitializeRepository() || len(m.snapshot.Repositories) > 0 {
 		left = nil
 	}
 	doc, vim := m.statusEditor()

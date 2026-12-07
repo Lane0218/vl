@@ -191,7 +191,7 @@ func historyRepositoryKey(repo string) string { return "history:" + repositoryKe
 
 func (m *Model) historyRepositoryItems() []item {
 	var result []item
-	for _, repo := range append([]string{""}, m.snapshot.Repositories...) {
+	for _, repo := range m.repositoryPaths() {
 		header := m.repositoryHeader(repo, historyRepositoryKey(repo))
 		result = append(result, header)
 		if m.sidebarCollapsed[header.key] {
@@ -230,8 +230,8 @@ func (m *Model) historyRepositoryItems() []item {
 }
 
 func (m *Model) reconcileHistoryRepositories() {
-	present := map[string]bool{"": true}
-	for _, repo := range m.snapshot.Repositories {
+	present := make(map[string]bool)
+	for _, repo := range m.repositoryPaths() {
 		present[repo] = true
 	}
 	for repo, page := range m.historyPages {

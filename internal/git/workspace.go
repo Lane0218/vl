@@ -143,6 +143,33 @@ type workspaceChanges struct {
 	states                 map[string]Snapshot
 }
 
+func (r *Repository) folderStatus(ctx context.Context) (Snapshot, error) {
+	s := Snapshot{NoRepository: true}
+	repositories, err := r.folderRepositories(ctx)
+	if err != nil {
+		return s, err
+	}
+	state := workspaceChanges{states: map[string]Snapshot{}}
+	for _, repo := range repositories {
+		path, err := filepath.Rel(r.Root, repo.Root)
+		if err != nil || !filepath.IsLocal(path) || path == "." {
+			continue
+		}
+		path = filepath.ToSlash(path)
+		if _, err := state.addRepository(ctx, path, repo); err != nil {
+			if ctx.Err() != nil {
+				return s, ctx.Err()
+			}
+			state.repositories = append(state.repositories, path)
+			state.states[path] = Snapshot{MetadataError: err.Error()}
+		}
+	}
+	state.sort()
+	s.Changes, s.Repositories, s.GitDirectories = state.changes, state.repositories, state.metadata
+	s.RepositoryStates = state.states
+	return s, ctx.Err()
+}
+
 func (r *Repository) readChanges(ctx context.Context) (workspaceChanges, error) {
 	state := workspaceChanges{states: map[string]Snapshot{}}
 	raw, err := r.Run(ctx, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
@@ -172,9 +199,9 @@ func (r *Repository) readChanges(ctx context.Context) (workspaceChanges, error) 
 			links[path] = fields[0]
 		}
 	}
-	var children []Change
+	parentChanges := len(state.changes)
 	for path, oid := range links {
-		for i := range state.changes {
+		for i := range parentChanges {
 			if state.changes[i].Path == path {
 				state.changes[i].Gitlink = true
 			}
@@ -183,43 +210,16 @@ func (r *Repository) readChanges(ctx context.Context) (workspaceChanges, error) 
 		if err != nil {
 			continue
 		} // Uninitialized children remain ordinary empty folders.
-		nested, err := child.readChanges(ctx)
+		metadata, err := state.addRepository(ctx, path, child)
 		if err != nil {
 			if ctx.Err() != nil {
 				return state, ctx.Err()
 			}
 			continue
 		}
-		var metadata Snapshot
-		historyErr := child.readMetadata(ctx, &metadata)
-		if historyErr != nil {
-			metadata.MetadataError = historyErr.Error()
-		}
-		for descendant, data := range nested.states {
-			state.states[filepath.ToSlash(filepath.Join(path, descendant))] = data
-		}
-		state.repositories = append(state.repositories, path)
-		for _, descendant := range nested.repositories {
-			state.repositories = append(state.repositories, filepath.ToSlash(filepath.Join(path, descendant)))
-		}
-		dirs, err := child.MetadataDirectories(ctx)
-		if err == nil {
-			state.metadata = append(state.metadata, dirs...)
-			metadata.GitDirectories = dirs
-		}
-		state.states[path] = metadata
-		state.metadata = append(state.metadata, nested.metadata...)
-		for _, c := range nested.changes {
-			c.Path = filepath.ToSlash(filepath.Join(path, c.Path))
-			if c.Original != "" {
-				c.Original = filepath.ToSlash(filepath.Join(path, c.Original))
-			}
-			c.Repository = filepath.ToSlash(filepath.Join(path, c.Repository))
-			children = append(children, c)
-		}
 		// Keep the parent submodule summary separate from the child file list.
 		if metadata.Head != "" && metadata.Head == oid {
-			for i := range state.changes {
+			for i := range parentChanges {
 				c := &state.changes[i]
 				if c.Path == path && !c.Conflicted() && c.Worktree == 'M' {
 					c.GitlinkDirty = true
@@ -227,9 +227,45 @@ func (r *Repository) readChanges(ctx context.Context) (workspaceChanges, error) 
 			}
 		}
 	}
-	state.changes = append(state.changes, children...)
+	state.sort()
+	return state, ctx.Err()
+}
+
+func (state *workspaceChanges) addRepository(ctx context.Context, path string, child *Repository) (Snapshot, error) {
+	var metadata Snapshot
+	nested, err := child.readChanges(ctx)
+	if err != nil {
+		return metadata, err
+	}
+	if err := child.readMetadata(ctx, &metadata); err != nil {
+		metadata.MetadataError = err.Error()
+	}
+	if dirs, err := child.MetadataDirectories(ctx); err == nil {
+		state.metadata = append(state.metadata, dirs...)
+		metadata.GitDirectories = dirs
+	}
+	state.states[path] = metadata
+	state.repositories = append(state.repositories, path)
+	for descendant, data := range nested.states {
+		state.states[filepath.ToSlash(filepath.Join(path, descendant))] = data
+	}
+	for _, descendant := range nested.repositories {
+		state.repositories = append(state.repositories, filepath.ToSlash(filepath.Join(path, descendant)))
+	}
+	state.metadata = append(state.metadata, nested.metadata...)
+	for _, c := range nested.changes {
+		c.Path = filepath.ToSlash(filepath.Join(path, c.Path))
+		if c.Original != "" {
+			c.Original = filepath.ToSlash(filepath.Join(path, c.Original))
+		}
+		c.Repository = filepath.ToSlash(filepath.Join(path, c.Repository))
+		state.changes = append(state.changes, c)
+	}
+	return metadata, nil
+}
+
+func (state *workspaceChanges) sort() {
 	sort.Slice(state.changes, func(i, j int) bool { return state.changes[i].Path < state.changes[j].Path })
 	sort.Strings(state.repositories)
 	sort.Strings(state.metadata)
-	return state, ctx.Err()
 }
