@@ -89,7 +89,7 @@ func (c Change) Unstaged() bool { return c.Worktree != ' ' }
 type Commit struct{ ID, Subject string }
 type Snapshot struct {
 	MetadataError    string
-	NoRepository     bool
+	NoRepository     bool // The workspace has no primary Git repository.
 	Branch           string
 	Changes          []Change
 	Commits          []Commit
@@ -317,10 +317,13 @@ func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
 	return snapshot, errors.Join(err, filesErr)
 }
 
-// StatusSnapshot reads Git state without enumerating the workspace's files.
+// StatusSnapshot reads Git state without building the file picker list.
 func (r *Repository) StatusSnapshot(ctx context.Context) (Snapshot, error) {
 	if !r.HasRepository() {
-		return Snapshot{NoRepository: true}, ctx.Err()
+		if r.discovering || r.discoveryError != nil || !Available() {
+			return Snapshot{NoRepository: true}, ctx.Err()
+		}
+		return r.folderStatus(ctx)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

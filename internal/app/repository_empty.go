@@ -25,7 +25,7 @@ func (m *Model) repositoryEmptyState() repositoryEmptyState {
 	if m.section != changes && m.section != history && m.section != pullRequests {
 		return repositoryEmptyState{}
 	}
-	if m.snapshot.NoRepository {
+	if m.snapshot.NoRepository && (len(m.snapshot.Repositories) == 0 || m.section == pullRequests) {
 		if m.gitUnavailable {
 			detail := "Install Git to view changes and commit history."
 			if m.section == pullRequests {

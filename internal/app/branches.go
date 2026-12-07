@@ -84,7 +84,7 @@ func (m *Model) checkout(repoPath string, ref gitservice.Ref, detach bool) tea.C
 	if detach {
 		ref.Kind = gitservice.Tag
 	}
-	return m.operation("Switch branch", func() (string, error) {
+	return m.operation(repoPath, "Switch branch", func() (string, error) {
 		repo, err := m.repo.RepositoryAt(m.ctx, repoPath)
 		if err != nil {
 			return "", err
@@ -110,7 +110,7 @@ func (m *Model) syncRepositoryAt(target string) tea.Cmd {
 	if state.Upstream == "" {
 		return m.publishBranchInRepository(target)
 	}
-	cmd := m.operation("Sync", func() (string, error) {
+	cmd := m.operation(target, "Sync", func() (string, error) {
 		repo, err := m.repo.RepositoryAt(m.ctx, target)
 		if err != nil {
 			return "", err
@@ -167,7 +167,7 @@ func (m *Model) publishInRepository(target string, publish func(*gitservice.Repo
 		m.notice = m.tr("Save or close unsaved files first")
 		return nil
 	}
-	cmd := m.operation("Publish", func() (string, error) {
+	cmd := m.operation(target, "Publish", func() (string, error) {
 		repo, err := m.repo.RepositoryAt(m.ctx, target)
 		if err != nil {
 			return "", err
@@ -178,7 +178,11 @@ func (m *Model) publishInRepository(target string, publish func(*gitservice.Repo
 }
 
 func (m *Model) openGitHub() tea.Cmd {
-	target := m.repositoryState(m.statusRepository()).GitHubURL
+	return m.openGitHubAt(m.statusRepository())
+}
+
+func (m *Model) openGitHubAt(repository string) tea.Cmd {
+	target := m.repositoryState(repository).GitHubURL
 	if target == "" {
 		m.notice = m.tr("No GitHub remote found")
 		return nil
@@ -199,7 +203,7 @@ func (m *Model) createBranch(name string) tea.Cmd {
 	}
 	start := m.branchStart
 	m.branchStart = ""
-	return m.operation("Create branch", func() (string, error) {
+	return m.operation(target, "Create branch", func() (string, error) {
 		repo, err := m.repo.RepositoryAt(m.ctx, target)
 		if err != nil {
 			return "", err

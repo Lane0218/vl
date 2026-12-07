@@ -124,7 +124,7 @@ func (m *Model) runScopeAction(entry item, id string) tea.Cmd {
 			return nil
 		}
 		language := m.displayLanguage
-		return m.operation("Discard", func() (string, error) {
+		return m.operation(entry.repository, "Discard", func() (string, error) {
 			for i, c := range scope {
 				if _, err := m.repo.Discard(m.ctx, c); err != nil {
 					return "", fmt.Errorf(i18n.Text(language, "Completed %d/%d, %s: %w"), i, len(scope), c.Path, err)

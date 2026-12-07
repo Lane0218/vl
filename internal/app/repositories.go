@@ -31,10 +31,16 @@ func (m *Model) repositoryBranch(path string) string {
 	return state.Branch
 }
 
+func (m *Model) repositoryPaths() []string {
+	if m.snapshot.NoRepository {
+		return m.snapshot.Repositories
+	}
+	return append([]string{""}, m.snapshot.Repositories...)
+}
+
 func (m *Model) changeRepositoryItems() []item {
-	repositories := append([]string{""}, m.snapshot.Repositories...)
 	var result []item
-	for _, repo := range repositories {
+	for _, repo := range m.repositoryPaths() {
 		key := repositoryKey(repo)
 		result = append(result, m.repositoryHeader(repo, key))
 		if m.sidebarCollapsed[key] {
@@ -158,6 +164,10 @@ func (m *Model) layoutRepositoryRow(entry item, width int) repositoryRowLayout {
 		buttonWidth += action.displayWidth()
 	}
 	labelMinWidth := ansi.StringWidth(layout.prefix) + 2
+	if m.snapshot.NoRepository && entry.repository != "" {
+		labelWidth := ansi.StringWidth(layout.prefix + safe(entry.label))
+		labelMinWidth = max(labelMinWidth, min(labelWidth, width-buttonWidth-8))
+	}
 	if m.section == history && width < labelMinWidth+buttonWidth {
 		layout.actions, buttonWidth = nil, 0
 	}
@@ -217,6 +227,9 @@ func (m *Model) statusRepository() string {
 		if repo == m.lastFileRepository {
 			return repo
 		}
+	}
+	if m.snapshot.NoRepository {
+		return m.selectedRepository()
 	}
 	return ""
 }
