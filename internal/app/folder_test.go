@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,6 +27,97 @@ func folderWorkspace(t *testing.T) *Model {
 	t.Cleanup(m.Close)
 	drain(t, m, m.refresh())
 	return m
+}
+
+func TestFolderShowsChildRepositoriesAndTargetsTheirIndexes(t *testing.T) {
+	m := folderWorkspace(t)
+	root := m.repo.WorkspaceRoot()
+	projects := []string{"group/child space", "other"}
+	git := func(project string, args ...string) string {
+		t.Helper()
+		out, err := m.repo.Run(m.ctx, append([]string{"-C", filepath.Join(root, project)}, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(out)
+	}
+	for _, project := range projects {
+		err := os.MkdirAll(filepath.Join(root, project), 0755)
+		if err != nil {
+			t.Fatal(err)
+		}
+		git(project, "init", "-b", "main")
+		path := filepath.Join(root, project, "file.txt")
+		if err := os.WriteFile(path, []byte("original\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		git(project, "add", "file.txt")
+		git(project, "-c", "user.name=Test", "-c", "user.email=test@example.test",
+			"-c", "commit.gpgsign=false", "commit", "-m", "Initial "+project)
+		if err := os.WriteFile(path, []byte("edited\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(projects[1], "config", "user.name", "Test")
+	git(projects[1], "config", "user.email", "test@example.test")
+	git(projects[1], "config", "commit.gpgsign", "false")
+	differentWorktree := "worktree"
+	git(projects[1], "worktree", "add", "-b", "linked", filepath.Join(root, differentWorktree))
+	wantRepositories := append(slices.Clone(projects), differentWorktree)
+
+	drain(t, m, m.refresh())
+	if m.repo.WorkspaceRoot() != root || !m.snapshot.NoRepository || !slices.Contains(m.snapshot.Files, "hello.txt") {
+		t.Fatal("opening child repositories changed the workspace root")
+	}
+	for _, view := range []section{changes, history} {
+		drain(t, m, m.selectSection(view))
+		var headers []string
+		for _, entry := range m.items {
+			if entry.repoHeader {
+				headers = append(headers, entry.label)
+			}
+		}
+		if !slices.Equal(headers, wantRepositories) {
+			t.Fatalf("%v repository headers = %v, want %v", view, headers, wantRepositories)
+		}
+		rendered := plain(strings.Join(m.sidebarLinesWidth(44), "\n"))
+		for _, path := range wantRepositories {
+			if !strings.Contains(rendered, "R "+path) {
+				t.Fatalf("%v truncated repository label %q", view, path)
+			}
+		}
+	}
+	for _, project := range projects {
+		commits := m.snapshot.RepositoryStates[project].Commits
+		if len(commits) != 1 || commits[0].Subject != "Initial "+project {
+			t.Fatalf("%s history = %+v", project, commits)
+		}
+	}
+	selectChanged(t, m, "other/file.txt", false)
+	drain(t, m, m.preview())
+	if m.diffRepository != "other" || !strings.Contains(m.patch.Raw, "+edited") {
+		t.Fatal("child change opened the wrong diff")
+	}
+	selectRepository(t, m, "other")
+	drain(t, m, press(m, "S"))
+	if got := git("other", "diff", "--cached", "--name-only"); got != "file.txt" {
+		t.Fatalf("selected repository index = %q", got)
+	}
+	if got := git(projects[0], "diff", "--cached", "--name-only"); got != "" {
+		t.Fatalf("sibling repository index = %q", got)
+	}
+	m.commit()
+	m.input.SetValue("Commit in other")
+	drain(t, m, press(m, "enter"))
+	if got := git("other", "log", "-1", "--format=%s"); got != "Commit in other" {
+		t.Fatalf("selected repository HEAD = %q", got)
+	}
+	if got := git(differentWorktree, "log", "-1", "--format=%s"); got != "Initial other" {
+		t.Fatalf("linked worktree HEAD = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".git")); !os.IsNotExist(err) {
+		t.Fatalf("workspace root gained a Git marker: %v", err)
+	}
 }
 
 func TestFolderBrowseSearchEditAndInitialize(t *testing.T) {

@@ -167,7 +167,7 @@ func (m *Model) useStash(target string, stash gitservice.Stash, action string, i
 			m.notice = m.tr("Save or close edited files before this operation")
 			return nil
 		}
-		return m.operation(title, func() (string, error) {
+		return m.operation(target, title, func() (string, error) {
 			repo, err := m.repo.RepositoryAt(m.ctx, target)
 			if err != nil {
 				return "", err

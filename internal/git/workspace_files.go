@@ -37,6 +37,35 @@ func (r *Repository) WorkspaceRepositories(ctx context.Context) ([]*Repository, 
 	return repositories, err
 }
 
+// folderRepositories finds worktrees under a plain folder. Each worktree's
+// status traversal handles its registered submodules.
+func (r *Repository) folderRepositories(ctx context.Context) ([]*Repository, error) {
+	var repositories []*Repository
+	err := filepath.WalkDir(r.Root, func(path string, entry os.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err != nil {
+			if path == r.Root {
+				return err
+			}
+			return nil
+		}
+		if !entry.IsDir() || path == r.Root {
+			return nil
+		}
+		if entry.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if repo, err := nestedRepository(ctx, path); err == nil {
+			repositories = append(repositories, repo)
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	return repositories, err
+}
+
 type workspaceWalk struct {
 	file       func(string)
 	repository func(*Repository)

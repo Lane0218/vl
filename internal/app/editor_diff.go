@@ -54,7 +54,8 @@ func (m *Model) invalidateEditorDiffs() {
 
 func (m *Model) scheduleEditorDiff() tea.Cmd {
 	doc := m.document()
-	if doc == nil || doc.ReadOnly || !m.editorOnly && (m.snapshot.NoRepository || !coversPath(m.repo.Root, doc.Path)) {
+	if doc == nil || doc.ReadOnly || !m.editorOnly && (!coversPath(m.repo.Root, doc.Path) ||
+		(m.snapshot.NoRepository && m.fileRepository(doc.Path) == "")) {
 		return nil
 	}
 	state := &m.tabs[m.activeTab].editorDiff
