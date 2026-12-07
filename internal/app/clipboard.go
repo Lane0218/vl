@@ -2,7 +2,6 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/atotto/clipboard"
 	"github.com/foursmith/vl/internal/editor"
 )
 
@@ -16,7 +15,7 @@ type clipboardMsg struct {
 
 func readClipboard(apply clipboardApply) tea.Cmd {
 	return func() tea.Msg {
-		text, err := clipboard.ReadAll()
+		text, err := readSystemClipboard()
 		return clipboardMsg{text: text, err: err, apply: apply}
 	}
 }
@@ -26,7 +25,7 @@ func writeClipboard(text string, apply clipboardApply) tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
-		return clipboardMsg{text: text, err: clipboard.WriteAll(text), apply: apply}
+		return clipboardMsg{text: text, err: writeSystemClipboard(text), apply: apply}
 	}
 }
 
