@@ -228,7 +228,7 @@ func (m *Model) statusRepository() string {
 			return repo
 		}
 	}
-	if m.snapshot.NoRepository {
+	if m.snapshot.NoRepository && (m.sidebar || m.activeTab < 0) {
 		return m.selectedRepository()
 	}
 	return ""
