@@ -16,8 +16,6 @@
 <p><strong>在终端里像用 VS Code 一样读代码、审阅 Git 改动，顺手改几行。</strong></p>
 </div>
 
-[浏览和搜索代码](docs/zh.CN/GETTING-STARTED.md#浏览和搜索代码) · [审阅 Git 改动](docs/zh.CN/GETTING-STARTED.md#审阅-git-改动) · [编辑和预览文件](docs/zh.CN/GETTING-STARTED.md#编辑和预览文件) · [和其他工具一起用](docs/zh.CN/GETTING-STARTED.md#和其他工具一起用)
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./website/src/assets/browse-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="./website/src/assets/browse-light.webp">
@@ -50,7 +48,7 @@ brew install foursmith/tap/vl
 nix profile install github:foursmith/vl
 ```
 
-参见 [NixOS 配置示例](docs/zh.CN/INSTALL.md#nix)。
+参见 [NixOS 配置示例](https://vl.foursmith.com/zh-CN/docs/install#nix)。
 
 ### Go
 
@@ -96,8 +94,8 @@ make build
 
 ## 文档
 
-- [使用 VL](docs/zh.CN/GETTING-STARTED.md)，按任务查找浏览、Git 审阅和编辑的用法。
-- [Agent 上下文](docs/zh.CN/AGENT-CONTEXT.md) · [Yazi 预览与打开](docs/zh.CN/YAZI.md) · [Rex 工作区恢复](docs/zh.CN/REX-RESUME.md) · [GitHub PR 审阅](docs/zh.CN/GITHUB-PULL-REQUESTS.md)
+- [使用 VL](https://vl.foursmith.com/zh-CN/docs/)，按任务查找浏览、Git 审阅和编辑的用法。
+- [Agent 上下文](https://vl.foursmith.com/zh-CN/docs/agent-context) · [Yazi 预览与打开](https://vl.foursmith.com/zh-CN/docs/yazi) · [Rex 工作区恢复](https://vl.foursmith.com/zh-CN/docs/rex-resume) · [GitHub PR 审阅](https://vl.foursmith.com/zh-CN/docs/github-pull-requests)
 - [命令行](https://vl.foursmith.com/zh-CN/docs/cli)涵盖启动参数、文件定位和 `vl preview`。
 - [键盘快捷键](https://vl.foursmith.com/zh-CN/docs/shortcuts)列出默认键位和自定义方法。
 - [VL 配置](https://vl.foursmith.com/zh-CN/docs/configuration)涵盖主题和输入法。

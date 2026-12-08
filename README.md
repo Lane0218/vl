@@ -16,8 +16,6 @@
 <p><strong>Read code, review Git diffs, and make quick edits right in your terminal, just like in VS Code.</strong></p>
 </div>
 
-[Browse and search code](docs/GETTING-STARTED.md#browse-and-search-code) · [Review Git changes](docs/GETTING-STARTED.md#review-git-changes) · [Edit and preview](docs/GETTING-STARTED.md#edit-and-preview-files) · [Connect other tools](docs/GETTING-STARTED.md#connect-other-tools)
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./website/src/assets/browse-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="./website/src/assets/browse-light.webp">
@@ -50,7 +48,7 @@ brew install foursmith/tap/vl
 nix profile install github:foursmith/vl
 ```
 
-See the [NixOS configuration example](docs/INSTALL.md#nix).
+See the [NixOS configuration example](https://vl.foursmith.com/docs/install#nix).
 
 ### Go
 
@@ -96,8 +94,8 @@ Run `vl .` in your project directory.
 
 ## Documentation
 
-- [Use VL](docs/GETTING-STARTED.md) for browsing, Git review, and editing.
-- [Agent context](docs/AGENT-CONTEXT.md) · [Yazi previews and openers](docs/YAZI.md) · [Rex workspace restore](docs/REX-RESUME.md) · [GitHub pull requests](docs/GITHUB-PULL-REQUESTS.md)
+- [Use VL](https://vl.foursmith.com/docs/) for browsing, Git review, and editing.
+- [Agent context](https://vl.foursmith.com/docs/agent-context) · [Yazi previews and openers](https://vl.foursmith.com/docs/yazi) · [Rex workspace restore](https://vl.foursmith.com/docs/rex-resume) · [GitHub pull requests](https://vl.foursmith.com/docs/github-pull-requests)
 - [Command line](https://vl.foursmith.com/docs/cli) for startup options, file positions, and `vl preview`.
 - [Keyboard shortcuts](https://vl.foursmith.com/docs/shortcuts) for default bindings and customization.
 - [Configuration](https://vl.foursmith.com/docs/configuration) for themes and input methods.
