@@ -151,8 +151,21 @@ func (m *Model) rebuildFlash() {
 		d := f.doc
 		seen := map[int]bool{}
 		var tableRows map[int]tablePadding
+		var wrapped map[int][]editorWrapSegment
 		if m.editing() {
-			tableRows = m.tabs[m.activeTab].tableRows()
+			t := &m.tabs[m.activeTab]
+			tableRows = t.tableRows()
+			if t.wrap != nil {
+				wrapped = make(map[int][]editorWrapSegment)
+				for y := 0; y < m.contentHeight(); y++ {
+					line, image, index := m.editorScreenAt(y)
+					if image == nil && line < len(d.Lines()) {
+						if segments := t.wrapSegments(line); len(segments) > 0 {
+							wrapped[line] = append(wrapped[line], segments[index])
+						}
+					}
+				}
+			}
 		}
 		_, _, _, gutter := m.textViewport()
 		for y := 0; y < m.contentHeight(); y++ {
@@ -162,6 +175,10 @@ func (m *Model) rebuildFlash() {
 			}
 			seen[row] = true
 			text := d.Lines()[row]
+			if segments := wrapped[row]; len(segments) != 0 {
+				f.targets = appendWrappedFlashTargets(f.targets, text, f.query, d.LineOffset(row), segments)
+				continue
+			}
 			type boundary struct{ bytes, runes, cells int }
 			var boundaries []boundary
 			iter := graphemes.FromString(text)
@@ -200,6 +217,42 @@ func (m *Model) rebuildFlash() {
 	m.labelFlash()
 	m.flashRevision++
 }
+
+func appendWrappedFlashTargets(targets []flashTarget, source, query string, lineOffset int, segments []editorWrapSegment) []flashTarget {
+	// Merge consecutive visible segments so a match can span a soft break.
+	for first := 0; first < len(segments); {
+		segment := segments[first]
+		first++
+		for first < len(segments) && segment.end.byteIndex == segments[first].start.byteIndex {
+			segment.end = segments[first].end
+			first++
+		}
+		text := source[segment.start.byteIndex:segment.end.byteIndex]
+		column := lineOffset + segment.start.column
+		iter := graphemes.FromString(text)
+		for iter.Next() {
+			if tail := text[iter.Start():]; strings.HasPrefix(tail, query) {
+				end := graphemes.FromString(source[segment.start.byteIndex+iter.Start():])
+				for end.Next() {
+					if end.End() == len(query) {
+						target := flashTarget{offset: column, end: column + utf8.RuneCountInString(query)}
+						if end.Next() {
+							target.next = end.Value()
+						}
+						targets = append(targets, target)
+						break
+					}
+					if end.End() > len(query) {
+						break
+					}
+				}
+			}
+			column += utf8.RuneCountInString(iter.Value())
+		}
+	}
+	return targets
+}
+
 func absOffset(n int) int {
 	if n < 0 {
 		return -n

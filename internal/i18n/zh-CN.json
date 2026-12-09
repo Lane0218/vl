@@ -262,6 +262,7 @@
   "View: Changes": "视图：更改",
   "View: Commit History": "视图：提交历史",
   "Diff Editor: Toggle Inline View": "差异编辑器：切换内联视图",
+  "Editor: Toggle Word Wrap": "编辑器：切换自动换行",
   "Show %d unchanged line": "展开 %d 行未改动内容",
   "Show %d unchanged lines": "展开 %d 行未改动内容",
   "Hide %d unchanged line": "收起 %d 行未改动内容",

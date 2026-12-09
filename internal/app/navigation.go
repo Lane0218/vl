@@ -99,10 +99,15 @@ func (m *Model) scrollTextHalfPage(k string) {
 	}
 	t := &m.tabs[m.activeTab]
 	height := m.contentHeight()
+	delta := pageDelta(k, height)
+	if m.editing() && t.wrap != nil {
+		m.scrollWrappedPage(delta)
+		return
+	}
 	revealCursor := true
 	targetLine := func(line, delta int) int {
 		if m.editing() {
-			m.syncMarkdownImageRows(t)
+			m.syncEditorRows(t)
 			top := t.editorDisplayTop()
 			cursor := min(top+height-1, max(top, t.editorDisplayRow(line)))
 			t.setEditorDisplayTop(top + delta)
@@ -131,12 +136,13 @@ func (m *Model) scrollTextHalfPage(k string) {
 		}
 		return min(index, len(m.reviewRows)-1)
 	}
-	delta := pageDelta(k, height)
 	if m.vimDisabled {
 		line, col := d.Position()
 		d.SetPosition(targetLine(line, delta), col)
 	} else {
-		t.vim.ScrollPage(d, delta, targetLine)
+		t.vim.ScrollPage(d, delta, func(line, col, delta int) (int, int) {
+			return targetLine(line, delta), col
+		})
 	}
 	if revealCursor {
 		m.ensureTextCursor()

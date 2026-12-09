@@ -83,6 +83,16 @@ func TestMarkdownImageRowsAndUpload(t *testing.T) {
 	if tab.doc.Text != source || tab.doc.Dirty() {
 		t.Fatal("displaying the image changed the source document")
 	}
+	m.SetTerminalSize(30, 20)
+	m.setEditorWordWrap(true)
+	b = tab.markdownImages.blocks[0]
+	if count := tab.editorTextRows(1); count < 2 || b.first != 1+count || tab.editorDisplayRow(2) != b.first+b.region.Rows {
+		t.Fatalf("image and next source line do not follow the wrapped reference: image=%d, reference rows=%d, next=%d", b.first, count, tab.editorDisplayRow(2))
+	}
+	tab.setEditorDisplayTop(b.first + 1)
+	if tab.editorDisplayTop() != b.first+1 || m.textRowAt(0) != -1 {
+		t.Fatal("could not scroll into an image following wrapped text")
+	}
 
 	tab.doc.Edit(strings.Replace(source, reference, "", 1))
 	m.scheduleMarkdownImages()

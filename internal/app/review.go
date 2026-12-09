@@ -119,12 +119,13 @@ func (m *Model) centerTextCursor() {
 	if d == nil {
 		return
 	}
-	line, _ := d.Position()
+	line, col := d.Position()
 	if m.editing() {
 		t := &m.tabs[m.activeTab]
 		t.revealFold(line)
-		m.syncMarkdownImageRows(t)
-		t.setEditorDisplayTop(t.editorDisplayRow(line) - m.contentHeight()/2)
+		m.syncEditorRows(t)
+		cursor, _ := t.editorCaret(line, col)
+		t.setEditorDisplayTop(cursor - m.contentHeight()/2)
 	} else if len(m.reviewRows) > 0 {
 		row := m.reviewRows[min(line, len(m.reviewRows)-1)]
 		m.viewport.SetYOffset(row - m.contentHeight()/2)
@@ -218,7 +219,7 @@ func (m *Model) reviewToRow(row int) {
 func (m *Model) textViewport() (top, left, width, gutter int) {
 	if m.editing() {
 		t := &m.tabs[m.activeTab]
-		return t.editorDisplayTop(), t.left, m.mainWidth(), 7
+		return t.editorDisplayTop(), t.left, m.editorWidth(), editorGutterWidth
 	}
 	_, width = m.diffPane(m.diffLayout.split)
 	return m.viewport.YOffset(), m.diffLeft, width, m.diffGutter

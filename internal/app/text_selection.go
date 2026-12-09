@@ -60,8 +60,16 @@ func (m *Model) positionEditor(x, y int, extend bool) {
 	if t.vim.VisualMode {
 		t.vim.Reset(d)
 	}
-	line := min(len(d.Lines())-1, max(0, m.editorRowAt(y-m.contentRow(), true)))
-	col := textColumn(d.Lines()[line], min(x-m.mainX(), m.editorWidth()-1)-editorGutterWidth+t.left, t.tableRows()[line])
+	line, image, index := m.editorScreenAt(y - m.contentRow())
+	if image != nil {
+		index = 0
+	}
+	if t.wrap != nil && line >= len(d.Lines()) {
+		line, _, index = t.editorDisplayAt(t.editorLastTextRow())
+	}
+	line = min(len(d.Lines())-1, max(0, line))
+	col := t.editorColumnAt(line, index, min(x-m.mainX(), m.editorWidth()-1)-editorGutterWidth)
+	t.verticalGoal = editorVerticalGoal{}
 	anchor := d.Anchor
 	if anchor < 0 {
 		anchor = d.Cursor

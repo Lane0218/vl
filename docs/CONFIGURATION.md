@@ -6,6 +6,8 @@ Press `Ctrl+,` to open `~/.config/vl/vl.config.json`. It accepts JSONC comments 
 
 For visual settings, press `Ctrl+P` and choose **Appearance: Color Theme**, **Appearance: Toggle Sidebar Position**, or **Appearance: Toggle Sidebar Visibility**.
 
+In the file editor, press `Alt+Z` or run **Editor: Toggle Word Wrap** to wrap long lines at the editor width. The setting is off by default and saved as `editor.wordWrap`. In Vim Normal and Visual modes, use `gj` and `gk` to move between wrapped rows.
+
 The syntax-colored minimap appears on the right in color terminals when the editor area is at least 76 columns wide. Run **Appearance: Minimap** from the command palette to choose **Automatic**, **Dots**, or **Off**. Automatic uses Kitty graphics when available and Braille dots otherwise. To edit the configuration directly, set `appearance.minimapStyle` to `"dots"` for dots or `appearance.minimap` to `false` to hide the minimap. Click to jump or drag the shaded viewport to scroll. The minimap and editor gutter mark line changes, including staged edits, in files that exist in `HEAD`.
 
 ## Customize keys and input

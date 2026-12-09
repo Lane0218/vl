@@ -122,6 +122,7 @@
 | `Ctrl+A` | 全选。 |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | 复制 / 剪切 / 粘贴系统剪贴板里的文本。 |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | 撤销 / 重做。 |
+| `Alt+Z` | 切换文件编辑器的自动换行。 |
 | `Ctrl+/` | 切换编辑器中当前行或选中行的注释。 |
 | `Ctrl+Backspace` / `Ctrl+Delete` | 删除到行首 / 行尾。 |
 
@@ -178,6 +179,7 @@
   {"command": "editor.closeTab", "keys": "Ctrl+W"},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
   {"command": "file.save", "keys": "Ctrl+S"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},

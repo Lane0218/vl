@@ -59,7 +59,7 @@ type minimapLayout struct {
 
 func (m *Model) minimapLayout(t *tab) minimapLayout {
 	height := m.contentHeight()
-	rows := t.editorDisplayRow(len(t.doc.Lines())-1) + 1
+	rows := t.editorLastTextRow() + 1
 	if c := t.markdownImages; c != nil && len(c.blocks) > 0 {
 		last := c.blocks[len(c.blocks)-1]
 		rows = max(rows, last.first+last.region.Rows)
@@ -107,6 +107,7 @@ type minimapGeometry struct {
 	layout        minimapLayout
 	firstFoldRow  *int
 	imageRevision uint64
+	wrap          *editorWrapLayout
 }
 
 func (m *Model) minimapKey(t *tab) minimapRasterKey {
@@ -119,7 +120,7 @@ func (m *Model) minimapKey(t *tab) minimapRasterKey {
 		samples = min(layout.extent, layout.height*style.cellHeight)
 		_, _, columns = style.pixelScale(layout.height, samples)
 	}
-	projection := minimapProjection{text: t.doc.Text, samples: samples, columns: columns, minimapGeometry: minimapGeometry{layout: layout}}
+	projection := minimapProjection{text: t.doc.Text, samples: samples, columns: columns, minimapGeometry: minimapGeometry{layout: layout, wrap: t.wrap}}
 	if len(t.foldRows) > 0 {
 		// Folding replaces this slice, so its identity tracks the projection.
 		projection.firstFoldRow = &t.foldRows[0]
@@ -130,9 +131,9 @@ func (m *Model) minimapKey(t *tab) minimapRasterKey {
 	return minimapRasterKey{minimapRasterStyle: style, projection: projection, syntax: t.minimap.syntax}
 }
 
-func (p minimapProjection) sampleRows(t *tab) func(func(int, int) bool) {
+func (p minimapProjection) sampleRows(t *tab) func(func(minimapSample) bool) {
 	source := t.doc.Lines()
-	return func(yield func(int, int) bool) {
+	return func(yield func(minimapSample) bool) {
 		for sample := range p.samples {
 			first := p.layout.displayRow(sample, p.samples)
 			if first >= p.layout.rows {
@@ -146,11 +147,18 @@ func (p minimapProjection) sampleRows(t *tab) func(func(int, int) bool) {
 			for probe := range probes {
 				slot := (sample + probe) % probes
 				display := first + int(int64(slot*256+phase)*int64(count)/int64(probes*256))
-				line, image, _ := t.editorDisplayAt(display)
-				if image != nil || count > 1 && !minimapHasInk(source[line], p.columns) {
+				line, image, index := t.editorDisplayAt(display)
+				if image != nil {
 					continue
 				}
-				if !yield(sample, line) {
+				mapping := minimapSample{index: sample, line: line}
+				if segments := t.wrapSegments(line); len(segments) > 0 {
+					mapping.segment = &segments[index]
+				}
+				if count > 1 && !mapping.source(source[line], nil).hasInk(p.columns) {
+					continue
+				}
+				if !yield(mapping) {
 					return
 				}
 				break
@@ -159,8 +167,8 @@ func (p minimapProjection) sampleRows(t *tab) func(func(int, int) bool) {
 	}
 }
 
-func minimapHasInk(text string, columns int) bool {
-	for range (minimapSource{text: text}).inkRanges(columns) {
+func (s minimapSource) hasInk(columns int) bool {
+	for range s.inkRanges(columns) {
 		return true
 	}
 	return false
@@ -223,16 +231,29 @@ func (m *Model) minimapStyle() minimapRasterStyle {
 }
 
 type minimapSource struct {
-	text  string
-	spans []highlight.Span
+	text              string
+	spans             []highlight.Span
+	column, tabOrigin int
 }
 
-type minimapSample struct{ index, line int }
+type minimapSample struct {
+	index, line int
+	segment     *editorWrapSegment
+}
+
+func (m minimapSample) source(text string, spans []highlight.Span) minimapSource {
+	s := minimapSource{text: text, spans: spans}
+	if m.segment != nil {
+		s.text = text[m.segment.start.byteIndex:m.segment.end.byteIndex]
+		s.column, s.tabOrigin = m.segment.start.column, m.segment.start.cell
+	}
+	return s
+}
 
 func minimapSamples(t *tab, projection minimapProjection) []minimapSample {
 	samples := make([]minimapSample, 0, min(len(t.doc.Lines()), projection.samples))
-	for index, line := range projection.sampleRows(t) {
-		samples = append(samples, minimapSample{index, line})
+	for sample := range projection.sampleRows(t) {
+		samples = append(samples, sample)
 	}
 	return samples
 }
@@ -252,7 +273,7 @@ func minimapSources(source []string, mapping []minimapSample, key minimapRasterK
 		}
 	}
 	for _, sample := range mapping {
-		samples[sample.index] = minimapSource{source[sample.line], colors.at(sample.line)}
+		samples[sample.index] = sample.source(source[sample.line], colors.at(sample.line))
 	}
 	return samples
 }
@@ -264,13 +285,13 @@ type minimapInkRange struct {
 
 func (s minimapSource) inkRanges(limit int) func(func(minimapInkRange) bool) {
 	return func(yield func(minimapInkRange) bool) {
-		col, offset, span := 0, 0, 0
+		col, offset, span := 0, s.column, 0
 		iter := graphemes.FromString(s.text)
 		for col < limit && iter.Next() {
 			cluster := iter.Value()
 			width, ink := 1, cluster != " "
 			if cluster == "\t" {
-				width, ink = 4-col%4, false
+				width, ink = 4-(s.tabOrigin+col)%4, false
 			} else if len(cluster) != 1 || cluster[0] >= 127 || cluster[0] < 32 {
 				width = ansi.StringWidth(displayCluster(cluster, col))
 				ink = strings.IndexFunc(cluster, minimapInk) >= 0

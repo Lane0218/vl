@@ -42,7 +42,8 @@ func (m *Model) Preferences() config.Preferences {
 			ChineseWordSegmentation: m.hanDictionary != nil,
 			AutoSwitchInputMethod:   m.autoSwitchInputMethod,
 		},
-		Vim: config.Vim{Enable: new(!m.vimDisabled), Leader: m.vimLeader},
+		Vim:    config.Vim{Enable: new(!m.vimDisabled), Leader: m.vimLeader},
+		Editor: config.Editor{WordWrap: m.editorWordWrap},
 	}
 }
 
@@ -64,6 +65,7 @@ func (m *Model) SetPreferences(preferences config.Preferences) {
 	appearance := preferences.Appearance
 	m.minimapEnabled = appearance.Minimap == nil || *appearance.Minimap
 	m.minimapDots = appearance.MinimapStyle == minimapStyleDots
+	m.setEditorWordWrap(preferences.Editor.WordWrap)
 	if appearance.StatusBarStyle == statusBarPure {
 		m.statusBarStyle = statusBarPure
 	}

@@ -83,8 +83,21 @@ func (m *Model) vimRegisterPending() bool {
 }
 
 func (m *Model) vimKey(k string) (bool, tea.Cmd) {
-	v := &m.tabs[m.activeTab].vim
+	t := &m.tabs[m.activeTab]
+	v := &t.vim
 	d := m.editorDocument()
+	if t.wrap != nil {
+		var cell int
+		if v.MoveScreenLine(d, k, func(delta int) (int, int) {
+			line, column, goal := t.wrappedMotionTarget(delta)
+			cell = goal
+			return line, column
+		}) {
+			t.verticalGoal = editorVerticalGoal{t.wrap, d.Cursor, cell}
+			m.ensureEditor()
+			return true, nil
+		}
+	}
 	register := v.Register()
 	if register == editor.ClipboardRegister && !v.CommandPending() && (k == "p" || k == "P") {
 		return true, m.vimClipboardPut(d, k == "p", v.TakePutCount())
@@ -93,6 +106,10 @@ func (m *Model) vimKey(k string) (bool, tea.Cmd) {
 		rows := m.contentHeight()
 		if k == "pgup" {
 			rows = -rows
+		}
+		if t.wrap != nil {
+			m.scrollWrappedPage(rows)
+			return true, nil
 		}
 		before, _ := d.Position()
 		v.MovePage(d, rows)

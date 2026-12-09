@@ -167,13 +167,28 @@ func (v *Vim) MovePage(d *Document, rows int) {
 	v.syncCursor(d)
 }
 
+// MoveScreenLine delegates gj and gk to the view's wrapped row layout.
+func (v *Vim) MoveScreenLine(d *Document, key string, target func(delta int) (int, int)) bool {
+	if v.pending != "g" || key != "j" && key != "k" {
+		return false
+	}
+	delta := v.pendingCount()
+	if key == "k" {
+		delta = -delta
+	}
+	v.clearPending()
+	d.SetPosition(target(delta))
+	v.syncCursor(d)
+	return true
+}
+
 // ScrollPage lets the view map screen rows through folds and diff headers.
-func (v *Vim) ScrollPage(d *Document, rows int, target func(line, delta int) int) {
+func (v *Vim) ScrollPage(d *Document, rows int, target func(line, column, delta int) (int, int)) {
 	if !v.CommandPending() {
 		rows *= max(1, v.count)
 	}
 	v.CancelPending()
 	line, col := d.Position()
-	d.SetPosition(target(line, rows), col)
+	d.SetPosition(target(line, col, rows))
 	v.syncCursor(d)
 }

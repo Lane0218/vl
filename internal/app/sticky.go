@@ -100,6 +100,26 @@ func (m *Model) editorStickyRows() []int {
 	if len(t.scopes) == 0 {
 		return nil
 	}
+	if t.wrap != nil {
+		top := t.editorDisplayTop()
+		limit := min(stickyLimit(m.contentHeight()), max(0, t.editorLastTextRow()-top))
+		var rows []int
+		for _, scope := range t.scopes {
+			if len(rows) == limit {
+				break
+			}
+			first := top + len(rows)
+			start := t.editorDisplayRow(scope.start)
+			if start >= first {
+				break
+			}
+			if t.sourceRow(t.visibleRow(scope.start)) == scope.start && t.editorDisplayRow(scope.end) > first &&
+				(len(rows) == 0 || rows[len(rows)-1] != scope.start) {
+				rows = append(rows, scope.start)
+			}
+		}
+		return rows
+	}
 	last := t.visibleRow(len(t.doc.Lines()) - 1)
 	// Leave the last line visible when it has scrolled into the sticky area.
 	limit := min(stickyLimit(m.contentHeight()), max(0, last-top))
@@ -138,16 +158,20 @@ func stickyRows(scopes []codeScope, top, limit int) []int {
 }
 
 func (m *Model) editorRowAt(y int, includeImageRows bool) int {
-	sticky := m.editorStickyRows()
-	if y >= 0 && y < len(sticky) {
-		return sticky[y]
-	}
-	t := &m.tabs[m.activeTab]
-	line, image, _ := t.editorDisplayAt(t.editorDisplayTop() + y)
+	line, image, _ := m.editorScreenAt(y)
 	if image != nil && !includeImageRows {
 		return -1
 	}
 	return line
+}
+
+func (m *Model) editorScreenAt(y int) (int, *markdownImageBlock, int) {
+	sticky := m.editorStickyRows()
+	if y >= 0 && y < len(sticky) {
+		return sticky[y], nil, 0
+	}
+	t := &m.tabs[m.activeTab]
+	return t.editorDisplayAt(t.editorDisplayTop() + y)
 }
 
 func (m *Model) sidebarStickyRows() []int {
@@ -203,9 +227,15 @@ func (m *Model) sidebarRowAt(y int) int {
 	return index
 }
 
-func (m *Model) revealEditorRow(line int) {
+func (m *Model) revealEditorRow(line, cursorRow int) {
 	sticky := m.editorStickyRows()
 	t := &m.tabs[m.activeTab]
+	if t.wrap != nil {
+		if cursorRow < t.editorDisplayTop()+len(sticky) && (cursorRow != t.editorDisplayRow(line) || !slices.Contains(sticky, line)) {
+			t.setEditorDisplayTop(cursorRow - stickyLimit(m.contentHeight()))
+		}
+		return
+	}
 	if line >= t.top && t.visibleRow(line) < t.visibleRow(t.top)+len(sticky) && !slices.Contains(sticky, line) {
 		t.top = t.sourceRow(max(0, t.visibleRow(line)-stickyLimit(m.contentHeight())))
 	}

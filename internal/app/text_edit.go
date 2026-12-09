@@ -186,9 +186,26 @@ func editBufferKey(buffer *editor.Buffer, key string, dictionary func() *editor.
 }
 
 func (m *Model) editDocument(d *editor.Document, msg tea.KeyPressMsg, k string, updatePath bool) tea.Cmd {
-	vim := &m.tabs[m.activeTab].vim
+	t := &m.tabs[m.activeTab]
+	vim := &t.vim
 	if vim.InsertMode {
 		d.BeginEditGroup()
+	}
+	if t.wrap != nil {
+		base := strings.TrimPrefix(k, "shift+")
+		delta := pageDelta(base, m.contentHeight())
+		switch base {
+		case "up":
+			delta = -1
+		case "down":
+			delta = 1
+		}
+		if delta != 0 {
+			m.moveWrappedCursor(delta, base != k)
+			m.ensureTextCursor()
+			return nil
+		}
+		t.verticalGoal = editorVerticalGoal{}
 	}
 	switch {
 	case m.vimDisabled && matchesShortcut(k, dismissKey):

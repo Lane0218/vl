@@ -3,6 +3,9 @@ package app
 // Horizontal wheel scrolling leaves the cursor and vertical position untouched.
 func (m *Model) scrollHorizontal(delta int) bool {
 	if m.editing() {
+		if m.editorWordWrap {
+			return false
+		}
 		t := &m.tabs[m.activeTab]
 		if t.scrollText != t.doc.Text {
 			t.scrollText, t.scrollWidth = t.doc.Text, 0

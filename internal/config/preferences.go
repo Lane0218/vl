@@ -20,6 +20,11 @@ type Preferences struct {
 	Appearance Appearance `json:"appearance,omitzero"`
 	Features   Features   `json:"features,omitzero"`
 	Vim        Vim        `json:"vim,omitzero"`
+	Editor     Editor     `json:"editor,omitzero"`
+}
+
+type Editor struct {
+	WordWrap bool `json:"wordWrap,omitempty"`
 }
 
 type Features struct {

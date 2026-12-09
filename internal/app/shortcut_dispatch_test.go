@@ -134,6 +134,9 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 		{commandDiscardDiffChanges, false, []tea.KeyPressMsg{keypress('d')}, confirmsDiscard},
 		{commandDiscardDiffFile, false, []tea.KeyPressMsg{keypress('D'), shift('d')}, confirmsDiscard},
 		{commandDiffLayout, false, nil, func(m *Model, _ tea.Cmd) bool { return m.split && m.diffLayout.split }},
+		{commandWordWrap, false, []tea.KeyPressMsg{{Code: 'z', Mod: tea.ModAlt}}, func(m *Model, _ tea.Cmd) bool {
+			return m.editorWordWrap && m.Preferences().Editor.WordWrap
+		}},
 	}
 	covered := make(map[commandID]map[string]bool)
 	customCovered := make(map[string]bool)

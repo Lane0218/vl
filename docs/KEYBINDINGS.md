@@ -122,6 +122,7 @@ These shortcuts apply to the focused text editor or input in any Vim mode. Text 
 | `Ctrl+A` | Select all. |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste using the system clipboard. |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo. |
+| `Alt+Z` | Toggle word wrap in the file editor. |
 | `Ctrl+/` | Toggle comments on the current line or selected lines in the editor. |
 | `Ctrl+Backspace` / `Ctrl+Delete` | Delete to the start / end of the line. |
 
@@ -178,6 +179,7 @@ Run **Preferences: Open Keyboard Shortcuts File** from the command palette to ed
   {"command": "editor.closeTab", "keys": "Ctrl+W"},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "editor.toggleWordWrap", "keys": "Alt+Z"},
   {"command": "file.save", "keys": "Ctrl+S"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},

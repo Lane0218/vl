@@ -21,7 +21,11 @@ func (m *Model) syncMarkdownImageRows(t *tab) {
 		t.topImageOffset = 0
 		return
 	}
-	key := markdownImageLayoutKey{t.doc.Text, w, h, m.cellWidth, m.cellHeight}
+	t.syncCodeScopes()
+	key := markdownImageLayoutKey{source: t.doc.Text, width: w, height: h, cellWidth: m.cellWidth, cellHeight: m.cellHeight, wrap: t.wrap}
+	if len(t.foldRows) > 0 {
+		key.firstFold = &t.foldRows[0]
+	}
 	if cache.key == key {
 		return
 	}
@@ -65,26 +69,41 @@ func (m *Model) syncMarkdownImageRows(t *tab) {
 			}
 		}
 		cache.blocks = append(cache.blocks, markdownImageBlock{
-			line: ref.line, first: base + extra + 1, address: address, image: im, region: region,
+			line: ref.line, first: t.wrap.row(base) + t.editorTextRows(ref.line) + extra, address: address, image: im, region: region,
 		})
 		extra += region.Rows
 	}
 }
 
-// Display coordinates insert rows after a source line. Vim motions and
-// selections continue to operate in source coordinates.
+func (t *tab) editorTextRows(line int) int { return max(1, len(t.wrapSegments(line))) }
+
+func (t *tab) editorLastTextRow() int {
+	line := len(t.doc.Lines()) - 1
+	return t.editorDisplayRow(line) + t.editorTextRows(line) - 1
+}
+
+// Display coordinates account for folds, wrapped text and inserted images.
 func (t *tab) editorDisplayRow(line int) int {
-	base := t.visibleRow(line)
-	if c := t.markdownImages; c != nil {
+	visible := t.visibleRow(line)
+	base := t.wrap.row(visible)
+	if c := t.markdownImages; c != nil && len(c.blocks) > 0 {
+		if len(t.foldRows) > 0 {
+			line = t.sourceRow(visible)
+		}
 		i := sort.Search(len(c.blocks), func(i int) bool { return c.blocks[i].line >= line })
 		if i > 0 {
 			prev := c.blocks[i-1]
-			base += prev.first + prev.region.Rows - t.visibleRow(prev.line) - 1
+			base += t.imageRowsThrough(prev)
 		}
 	}
 	return base
 }
 
+func (t *tab) imageRowsThrough(block markdownImageBlock) int {
+	return block.first + block.region.Rows - t.wrap.row(t.visibleRow(block.line)) - t.editorTextRows(block.line)
+}
+
+// The offset is the zero-based text segment, or the one-based image row.
 func (t *tab) editorDisplayAt(row int) (line int, block *markdownImageBlock, offset int) {
 	if c := t.markdownImages; c != nil {
 		i := sort.Search(len(c.blocks), func(i int) bool { return c.blocks[i].first+c.blocks[i].region.Rows > row })
@@ -94,30 +113,35 @@ func (t *tab) editorDisplayAt(row int) (line int, block *markdownImageBlock, off
 		}
 		if i > 0 {
 			prev := c.blocks[i-1]
-			row -= prev.first + prev.region.Rows - t.visibleRow(prev.line) - 1
+			row -= t.imageRowsThrough(prev)
 		}
 	}
-	return t.sourceRow(row), nil, 0
+	visible, segment := t.wrap.rowAt(row)
+	return t.sourceRow(visible), nil, segment
 }
 
 func (t *tab) editorDisplayTop() int {
 	top := t.editorDisplayRow(t.top)
+	segments := t.wrapSegments(t.top)
 	if t.topImageOffset > 0 && t.markdownImages != nil {
 		blocks := t.markdownImages.blocks
 		end := sort.Search(len(blocks), func(i int) bool { return blocks[i].line > t.top })
 		if end > 0 && blocks[end-1].line == t.top {
 			last := blocks[end-1]
-			top += min(t.topImageOffset, last.first+last.region.Rows-1-top)
+			top += max(1, len(segments)) - 1
+			return top + min(t.topImageOffset, last.first+last.region.Rows-1-top)
 		}
 	}
-	return top
+	return top + editorWrapIndex(segments, t.topWrapColumn)
 }
 
 func (t *tab) setEditorDisplayTop(row int) {
-	line, block, _ := t.editorDisplayAt(max(0, row))
-	t.top, t.topImageOffset = line, 0
+	line, block, index := t.editorDisplayAt(max(0, row))
+	t.top, t.topImageOffset, t.topWrapColumn = line, 0, 0
 	if block != nil {
-		t.topImageOffset = row - t.editorDisplayRow(line)
+		t.topImageOffset = row - (t.editorDisplayRow(line) + t.editorTextRows(line) - 1)
+	} else if index > 0 {
+		t.topWrapColumn = t.wrapSegments(line)[index].start.column
 	}
 }
 

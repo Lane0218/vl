@@ -179,7 +179,8 @@ func TestMinimapColorsCodeOutsideViewport(t *testing.T) {
 	samples := minimapSources(d.Lines(), minimapSamples(tab, projection), key)
 	pixels, _ := rasterMinimap(samples, m.minimapStyle(), projection.layout.height)
 	colors := make(map[color.NRGBA]bool)
-	for sample, line := range projection.sampleRows(tab) {
+	for mapping := range projection.sampleRows(tab) {
+		sample, line := mapping.index, mapping.line
 		if _, visible := tab.spans[line]; visible || d.Lines()[line] == "" {
 			continue
 		}
