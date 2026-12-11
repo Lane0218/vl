@@ -55,6 +55,7 @@ func (m *Model) dismissDialog() {
 	m.clearQuickFilePicker()
 	m.confirmationActions = nil
 	m.githubPublish = nil
+	m.explorerRenamePath = ""
 	m.modal = ""
 	m.input.Blur()
 }

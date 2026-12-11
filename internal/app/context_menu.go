@@ -341,6 +341,9 @@ func (m *Model) openContextMenu(x, y int) tea.Cmd {
 		}
 		if entry != nil {
 			if m.selectedEntryPath() != "" {
+				rename := m.commandAction(commandRenameEntry, "Rename…", "", "")
+				rename.run = bind(rename.run)
+				actions = append(actions, rename)
 				label := m.tr("Delete…")
 				if entry.folder != "" {
 					label = m.tr("Delete Folder…")

@@ -113,7 +113,7 @@ func TestTreeVimNavigationAndFileOperators(t *testing.T) {
 	}
 	// Unfinished operators cannot survive a focus switch.
 	press(m, "d")
-	m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF2, Mod: tea.ModShift})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
 	press(m, "d")
 	if m.modal != "" {

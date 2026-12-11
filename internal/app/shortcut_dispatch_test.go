@@ -105,6 +105,10 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 			return !m.sidebarVisible
 		}},
 		{commandFocus, false, []tea.KeyPressMsg{keypress(tea.KeyF2)}, sidebarSection(explorer)},
+		{commandFocus, false, []tea.KeyPressMsg{shift(tea.KeyF2)}, sidebarSection(explorer)},
+		{commandRenameEntry, true, []tea.KeyPressMsg{keypress(tea.KeyF2)}, func(m *Model, _ tea.Cmd) bool {
+			return m.modal == "renameEntry" && m.input.Value() == "file0.go"
+		}},
 		{commandRefresh, false, []tea.KeyPressMsg{keypress(tea.KeyF5)}, refresh},
 		{commandRefresh, true, []tea.KeyPressMsg{keypress('r'), keypress('R'), {Code: 'r', Mod: tea.ModShift}}, refresh},
 		{commandSave, false, []tea.KeyPressMsg{ctrl('s')}, func(m *Model, _ tea.Cmd) bool {
@@ -148,6 +152,9 @@ func TestWorkbenchShortcutActions(t *testing.T) {
 			showShortcutTestDiff(m)
 		}
 		switch test.command {
+		case commandRenameEntry:
+			m.items = []item{{key: "file0.go", file: "file0.go"}}
+			m.selected = 0
 		case commandDiffLayout:
 			m.split = false
 			m.Update(tea.WindowSizeMsg{Width: 180, Height: 40})

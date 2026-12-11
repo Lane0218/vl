@@ -14,7 +14,7 @@
 | 想做什么 | 按键 |
 | --- | --- |
 | 切换侧栏视图 | `Ctrl+1` 到 `Ctrl+5` 依次对应资源管理器、搜索、更改、提交历史、拉取请求。侧栏有焦点时，`Tab` / `Shift+Tab` 循环切换。 |
-| 在侧栏和编辑器之间切换焦点 | `F2`。从侧栏切到编辑器时会保留当前预览标签。 |
+| 在侧栏和编辑器之间切换焦点 | `Shift+F2`。文件树选中文件或文件夹之外的场景也可用 `F2` 切换焦点。从侧栏切到编辑器时会保留当前预览标签。 |
 | 显示或隐藏侧栏 | `F12` |
 | 切换编辑器标签 | `Ctrl+T` 下一个，`Ctrl+Shift+T` 上一个。 |
 | 保存或关闭文件 | `Ctrl+S` 保存，`Ctrl+W` 关闭当前标签，`Ctrl+Shift+W` 关闭其他标签。 |
@@ -69,12 +69,13 @@
 
 ## 侧边栏
 
-用 `h` / `←` 选父项并保留折叠状态，用 `l` / `→` 或 `Enter` 展开、折叠或打开所选条目。移动选中项会复用预览标签，打开文件或按 `F2` 可保留预览。用 `e` 从资源管理器或更改列表打开可编辑的原文件。搜索以外的侧栏视图也可用 `r` 或 `R` 刷新。
+用 `h` / `←` 选父项并保留折叠状态，用 `l` / `→` 或 `Enter` 展开、折叠或打开所选条目。移动选中项会复用预览标签，打开文件或按 `Shift+F2` 将焦点移到编辑器可保留预览。用 `e` 从资源管理器或更改列表打开可编辑的原文件。搜索以外的侧栏视图也可用 `r` 或 `R` 刷新。
 
 ### 资源管理器
 
 | 按键 | 操作 |
 | --- | --- |
+| `F2` | 重命名选中的文件或文件夹。 |
 | `yy`，然后 `p` | 复制选中的文件或文件夹，再粘贴到选中的目录，或选中文件所在的目录。粘贴前确认路径。 |
 | `dd` / `Delete` | 确认后删除所选条目。 |
 | `L` | 拆开选中的紧凑文件夹路径。 |
@@ -178,6 +179,7 @@
   {"command": "editor.closeTab", "keys": "Ctrl+W"},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "explorer.rename", "keys": "F2"},
   {"command": "file.save", "keys": "Ctrl+S"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},
@@ -187,7 +189,8 @@
   {"command": "sidebar.showExplorer", "keys": "Ctrl+1"},
   {"command": "sidebar.showPullRequests", "keys": "Ctrl+5"},
   {"command": "sidebar.showSearch", "keys": "Ctrl+2"},
-  {"command": "sidebar.toggleFocus", "keys": "F2"},
+  {"command": "sidebar.toggleFocus", "keys": "Shift+F2"},
+  {"command": "sidebar.toggleFocusOutsideExplorer", "keys": "F2"},
   {"command": "sidebar.toggleVisibility", "keys": "F12"},
   {"command": "workbench.goToFile", "keys": "Ctrl+G"},
   {"command": "workbench.openCommandPalette", "keys": "Ctrl+P"},

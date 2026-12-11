@@ -493,7 +493,7 @@ func TestEditingKeepsDirtyActiveTabVisibleAtOverflowBoundary(t *testing.T) {
 }
 
 func TestPreviewStaysReusableUntilEditorTakesFocus(t *testing.T) {
-	for _, action := range []string{"enter", "l", "F2", "content click", "tab click"} {
+	for _, action := range []string{"enter", "l", "Shift+F2", "content click", "tab click"} {
 		t.Run(action, func(t *testing.T) {
 			m := tabWorkspace(t, 3)
 			t.Cleanup(m.Close)
@@ -509,8 +509,8 @@ func TestPreviewStaysReusableUntilEditorTakesFocus(t *testing.T) {
 				t.Fatal("replacement did not reuse the preview")
 			}
 			switch action {
-			case "F2":
-				m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+			case "Shift+F2":
+				m.Update(tea.KeyPressMsg{Code: tea.KeyF2, Mod: tea.ModShift})
 			case "content click":
 				m.Update(tea.MouseClickMsg{X: m.mainX() + 8, Y: m.contentRow(), Button: tea.MouseLeft})
 			case "tab click":

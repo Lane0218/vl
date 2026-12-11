@@ -135,6 +135,7 @@ type Model struct {
 	leaderPrefix                   key.Binding
 	vimLeader                      string
 	explorerYankPath               string
+	explorerRenamePath             string
 	flash                          *flashState
 	pathCompletion                 *pathCompletion
 	vimRegister                    editor.VimRegisterValue
@@ -261,7 +262,7 @@ type Model struct {
 	treeEntries             []files.Entry
 	treeSeq                 int
 	changeFilePositionSeq   int
-	revealFile              string
+	revealPath              string
 	tabStart                int
 	closeQueue              []*editor.Document
 	textClick               textClick
@@ -495,7 +496,7 @@ func (m *Model) selectSection(s section) tea.Cmd {
 }
 
 func (m *Model) selectSectionInRepository(s section, repository string) tea.Cmd {
-	m.revealFile = ""
+	m.revealPath = ""
 	if s != explorer {
 		m.stopFileHistory()
 	}
@@ -917,7 +918,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil {
-			m.revealFile = ""
+			m.revealPath = ""
 			m.notice = m.tr(msg.err.Error())
 			return m, nil
 		}
@@ -935,9 +936,9 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 		m.syncWatch()
 		if m.section == explorer {
 			m.rebuildItems()
-			if m.revealFile != "" {
+			if m.revealPath != "" {
 				for i, entry := range m.items {
-					if entry.file == m.revealFile {
+					if !entry.repoHeader && entry.key == m.revealPath {
 						m.selected = i
 						m.ensureSidebar()
 						break
@@ -945,7 +946,7 @@ func (m *Model) Update(msg tea.Msg) (model tea.Model, next tea.Cmd) {
 				}
 			}
 		}
-		m.revealFile = ""
+		m.revealPath = ""
 		return m, m.refreshTreeIgnored(msg.seq)
 	case treeIgnoredMsg:
 		if msg.seq != m.treeSeq {

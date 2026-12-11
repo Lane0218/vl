@@ -52,7 +52,11 @@ var workbenchKeybindings = []workbenchShortcut{
 	{binding: binding("Ctrl+4", "Fourth sidebar tab", "ctrl+4"), context: workspaceOnly | fromSearch, command: sidebarTabCommands[3]},
 	{binding: binding("Ctrl+5", "Fifth sidebar tab", "ctrl+5"), context: workspaceOnly | fromSearch, command: sidebarTabCommands[4]},
 	{binding: binding("F12", "Toggle sidebar visibility", "f12"), context: workspaceOnly | fromSearch, command: commandSidebar},
-	{binding: binding("F2", "Switch focus", "f2"), context: workspaceOnly | fromSearch, command: commandFocus},
+	{binding: binding("Shift+F2", "Switch focus", "shift+f2"), context: workspaceOnly | fromSearch, command: commandFocus},
+	{id: "sidebar.toggleFocusOutsideExplorer", binding: binding("F2", "Switch focus", "f2"), context: workspaceOnly | fromSearch, command: commandFocus, when: func(m *Model) bool {
+		return !m.canRenameFocusedEntry()
+	}},
+	{binding: binding("F2", "Rename", "f2"), context: workspaceOnly | beforeInput, command: commandRenameEntry, when: (*Model).canRenameFocusedEntry},
 	{binding: binding("F5", "Refresh", "f5"), context: fromSearchFields, command: commandRefresh},
 	{id: sidebarRefreshRuleID, binding: binding("r", "Refresh", "r", "R", "shift+r"), command: commandRefresh, when: func(m *Model) bool {
 		return m.sidebar && m.section != search

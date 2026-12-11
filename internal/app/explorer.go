@@ -10,6 +10,7 @@ import (
 	"github.com/foursmith/vl/internal/editor"
 	"github.com/foursmith/vl/internal/files"
 	gitservice "github.com/foursmith/vl/internal/git"
+	"github.com/foursmith/vl/internal/highlight"
 )
 
 type treeMsg struct {
@@ -115,7 +116,7 @@ func (m *Model) revealDocument(path string) tea.Cmd {
 	for parent := filepath.ToSlash(filepath.Dir(path)); parent != "." && parent != "/"; parent = filepath.ToSlash(filepath.Dir(parent)) {
 		m.expanded[parent] = true
 	}
-	m.revealFile = path
+	m.revealPath = path
 	m.rebuildItems()
 	m.resize()
 	return m.refreshTree()
@@ -281,6 +282,83 @@ func (m *Model) selectedEntryPath() string {
 		return entry.folder
 	}
 	return entry.file
+}
+
+func (m *Model) canRenameFocusedEntry() bool {
+	return m.sidebar && m.selectedEntryPath() != "" && !m.outlineHasFocus() && !m.fileHistoryHasFocus()
+}
+
+func (m *Model) renameEntryPrompt() tea.Cmd {
+	path := m.selectedEntryPath()
+	if path == "" {
+		return nil
+	}
+	m.prompt("renameEntry", m.tr("Rename"), filepath.Base(path))
+	m.explorerRenamePath = path
+	m.input.buffer.SelectAll()
+	return nil
+}
+
+func (m *Model) renameEntry(source, name string) tea.Cmd {
+	if m.busy {
+		m.notice = m.tr("Wait for the current operation to finish")
+		return nil
+	}
+	root := m.repo.WorkspaceRoot()
+	oldPath := filepath.Join(root, source)
+	if name != "." && name != ".." && filepath.Base(name) == name {
+		newPath := filepath.Join(filepath.Dir(oldPath), name)
+		for _, t := range m.tabs {
+			if t.diff == nil && !coversPath(oldPath, t.path()) && coversPath(newPath, t.path()) {
+				m.notice = m.tr("Close the tab using the new path before renaming")
+				return nil
+			}
+		}
+	}
+	destination, err := files.Rename(root, source, name)
+	if err != nil {
+		m.notice = m.tr(err.Error())
+		return nil
+	}
+	if destination == source {
+		return nil
+	}
+	newPath := filepath.Join(root, destination)
+	for _, paths := range []map[string]bool{m.expanded, m.uncompressed} {
+		for path, value := range paths {
+			if path == source || strings.HasPrefix(path, source+"/") {
+				delete(paths, path)
+				paths[destination+strings.TrimPrefix(path, source)] = value
+			}
+		}
+	}
+	if path := m.explorerYankPath; path == source || strings.HasPrefix(path, source+"/") {
+		m.explorerYankPath = destination + strings.TrimPrefix(path, source)
+	}
+	for i := range m.tabs {
+		t := &m.tabs[i]
+		if t.diff != nil || !coversPath(oldPath, t.path()) {
+			continue
+		}
+		path := newPath + strings.TrimPrefix(t.path(), oldPath)
+		t.reloadSeq++
+		if t.image != nil {
+			t.image.Path = path
+			continue
+		}
+		m.retireImage(t)
+		t.clearMarkdown()
+		t.doc.Path = path
+		t.clearHighlight()
+		t.syntaxRecord, t.syntax = "", highlight.LanguageInfo{}
+		m.restoreFileSyntax(t)
+		t.positionBaseline = nil
+	}
+	m.revealPath = destination
+	m.ensureTabVisible()
+	m.syncWatch()
+	m.showStatusFeedback(m.tr("Renamed to %s", destination))
+	return tea.Batch(m.refresh(), m.reloadWatchedFiles([]string{newPath}), m.refreshWorkspaceSearch())
 }
 
 func (m *Model) deletePathDirty(path string) bool {

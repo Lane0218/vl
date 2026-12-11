@@ -185,6 +185,63 @@ func TestExplorerCreatesFilesAndFolders(t *testing.T) {
 	}
 }
 
+func TestExplorerRenamesFolderWithUnsavedDescendant(t *testing.T) {
+	m := explorerWorkspace(t)
+	t.Cleanup(m.Close)
+	drain(t, m, m.openFileInExplorer("cmd/main.go"))
+	doc := m.document()
+	doc.Insert("// Unsaved\n")
+	m.sidebar = true
+	m.selected = m.sidebarRowWithKey("cmd")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF7})
+	drain(t, m, chooseContextAction(t, m, "Rename…"))
+	if m.input.Value() != "cmd" || m.modal != "renameEntry" {
+		t.Fatal("rename prompt did not open for the selected folder")
+	}
+	m.input.SetValue("examples")
+	drain(t, m, press(m, "enter"))
+	if m.notice != "an entry with that name already exists" || m.document() != doc || filepath.Base(filepath.Dir(doc.Path)) != "cmd" {
+		t.Fatalf("name conflict changed the document or was not reported: %q", m.notice)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+	m.input.SetValue("new folder")
+	drain(t, m, press(m, "enter"))
+	root := m.repo.WorkspaceRoot()
+	newPath := filepath.Join(root, "new folder", "main.go")
+	if m.document() != doc || doc.Path != newPath || !doc.Dirty() {
+		t.Fatal("rename did not retain the edited document at its new path")
+	}
+	if m.current() == nil || m.current().folder != "new folder" || m.sidebarRowWithKey("new folder/main.go") < 0 {
+		t.Fatal("the renamed folder lost its selection or expansion")
+	}
+	drain(t, m, m.save())
+	data, err := os.ReadFile(newPath)
+	if err != nil || string(data) != doc.Text || doc.Dirty() {
+		t.Fatalf("edited document was not saved at the new path: %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "cmd")); !os.IsNotExist(err) {
+		t.Fatalf("the old folder should no longer exist: %v", err)
+	}
+}
+
+func TestExplorerRenamesFileFromPalette(t *testing.T) {
+	m := explorerWorkspace(t)
+	t.Cleanup(m.Close)
+	m.selected = m.sidebarRowWithKey("README.md")
+	m.openPalette()
+	m.input.SetValue(">explorer.rename")
+	drain(t, m, press(m, "enter"))
+	if m.modal != "renameEntry" || m.input.Value() != "README.md" {
+		t.Fatal("palette did not target the selected file")
+	}
+	m.input.SetValue("Project notes.md")
+	drain(t, m, press(m, "enter"))
+	data, err := os.ReadFile(filepath.Join(m.repo.WorkspaceRoot(), "Project notes.md"))
+	if err != nil || string(data) != "# Workspace\n" || m.current() == nil || m.current().file != "Project notes.md" {
+		t.Fatalf("file rename did not move the content or selection: %q, %v", data, err)
+	}
+}
+
 func TestHorizontalNavigationAndFileSearch(t *testing.T) {
 	m := explorerWorkspace(t)
 	for _, nav := range m.navigation() {

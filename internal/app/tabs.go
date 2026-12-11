@@ -313,6 +313,13 @@ func (t *tab) close() {
 	t.editorDiff.invalidate()
 	t.highlightJob.stop()
 	t.minimap.stopHighlight()
+	t.clearMarkdown()
+	if t.diff != nil {
+		t.diff.close()
+	}
+}
+
+func (t *tab) clearMarkdown() {
 	if cache := t.markdownImages; cache != nil {
 		if cache.cancel != nil {
 			cache.cancel()
@@ -326,9 +333,7 @@ func (t *tab) close() {
 			}
 		}
 	}
-	if t.diff != nil {
-		t.diff.close()
-	}
+	t.markdown, t.markdownImages, t.topImageOffset = markdownLayout{}, nil, 0
 }
 
 type tabSlot struct {

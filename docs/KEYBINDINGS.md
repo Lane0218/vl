@@ -14,7 +14,7 @@ Press keys joined with `+` together. Press sequences such as `gg` and `Space w` 
 | To | Press |
 | --- | --- |
 | Switch sidebar views | `Ctrl+1` through `Ctrl+5` for Explorer, Search, Changes, History, and Pull Requests. With sidebar focus, `Tab` / `Shift+Tab` cycle through the same views. |
-| Move focus between sidebar and editor | `F2`. Focusing the editor keeps the current preview tab. |
+| Move focus between sidebar and editor | `Shift+F2`. `F2` also switches focus outside a file or folder selection in the Explorer tree. Focusing the editor keeps the current preview tab. |
 | Show or hide the sidebar | `F12` |
 | Cycle editor tabs | `Ctrl+T` for next, `Ctrl+Shift+T` for previous. |
 | Save or close | `Ctrl+S` saves, `Ctrl+W` closes the current tab, and `Ctrl+Shift+W` closes the other tabs. |
@@ -69,12 +69,13 @@ Workspace search includes unsaved edits. Expand **Search Details** to limit the 
 
 ## Sidebar
 
-Use `h` / `←` to select the parent without changing its fold state. Use `l` / `→` or `Enter` to expand, collapse, or open the selected item. Moving through items reuses the preview tab. Opening a file or pressing `F2` keeps the preview. Press `e` in Explorer or Changes to open the editable file. Sidebar views other than Search also accept `r` or `R` to refresh.
+Use `h` / `←` to select the parent without changing its fold state. Use `l` / `→` or `Enter` to expand, collapse, or open the selected item. Moving through items reuses the preview tab. Opening a file or pressing `Shift+F2` to focus the editor keeps the preview. Press `e` in Explorer or Changes to open the editable file. Sidebar views other than Search also accept `r` or `R` to refresh.
 
 ### Explorer
 
 | Press | To |
 | --- | --- |
+| `F2` | Rename the selected file or folder. |
 | `yy`, then `p` | Copy the selected file or folder, then paste into the selected folder or the selected file's directory. Confirm the destination path before pasting. |
 | `dd` / `Delete` | Delete the selected item after confirmation. |
 | `L` | Split the selected compact folder path. |
@@ -178,6 +179,7 @@ Run **Preferences: Open Keyboard Shortcuts File** from the command palette to ed
   {"command": "editor.closeTab", "keys": "Ctrl+W"},
   {"command": "editor.nextTab", "keys": "Ctrl+T"},
   {"command": "editor.previousTab", "keys": "Ctrl+Shift+T"},
+  {"command": "explorer.rename", "keys": "F2"},
   {"command": "file.save", "keys": "Ctrl+S"},
   {"command": "preferences.openConfig", "keys": "Ctrl+,"},
   {"command": "preferences.openKeybindings", "keys": []},
@@ -187,7 +189,8 @@ Run **Preferences: Open Keyboard Shortcuts File** from the command palette to ed
   {"command": "sidebar.showExplorer", "keys": "Ctrl+1"},
   {"command": "sidebar.showPullRequests", "keys": "Ctrl+5"},
   {"command": "sidebar.showSearch", "keys": "Ctrl+2"},
-  {"command": "sidebar.toggleFocus", "keys": "F2"},
+  {"command": "sidebar.toggleFocus", "keys": "Shift+F2"},
+  {"command": "sidebar.toggleFocusOutsideExplorer", "keys": "F2"},
   {"command": "sidebar.toggleVisibility", "keys": "F12"},
   {"command": "workbench.goToFile", "keys": "Ctrl+G"},
   {"command": "workbench.openCommandPalette", "keys": "Ctrl+P"},
